@@ -33,6 +33,10 @@ export default function CrashView({ onBack }: Props) {
 
   useEffect(() => {
     startCrashPendingBetsSync();
+    crashEngine.setPollingActive(true);
+    return () => {
+      crashEngine.setPollingActive(false);
+    };
   }, []);
 
   useEffect(() => {

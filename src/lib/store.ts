@@ -216,8 +216,8 @@ class Store {
 
       if (session && session.username) {
         const { data: profile, error: profileErr } = session.userId
-          ? await supabase.from('profiles').select('balance').eq('id', session.userId).single()
-          : await supabase.from('profiles').select('balance').eq('username', session.username).single();
+          ? await supabase.from('profiles').select('balance').eq('id', session.userId).maybeSingle()
+          : await supabase.from('profiles').select('balance').eq('username', session.username).maybeSingle();
         if (profile) {
           this.balance = Number((profile as { balance: number | string }).balance) || 0;
         } else if (profileErr) {
@@ -513,10 +513,10 @@ class Store {
   }
 
   private _persistAdminConfig() {
-    return supabase.rpc('admin_update_setting', {
+    return Promise.resolve(supabase.rpc('admin_update_setting', {
       p_key: 'admin_config',
       p_value: this._buildDbPayload() as unknown as string,
-    }).catch(() => {});
+    })).catch(() => {});
   }
 
   async setGameHandlerAsync(gameKey: string, patch: Partial<GameHandlerConfig>): Promise<void> {
@@ -660,11 +660,7 @@ class Store {
         { user: username, earnings: rec.win, ts: Date.now() },
       ];
     }
-    supabase.from('bets').insert({
-      user_id: meta.userId, bet_amount: rec.stake, win_amount: rec.win,
-      multiplier: rec.multiplier, status: rec.busted ? 'lost' : 'won',
-      bet_details: { mines: rec.mines, gems: rec.gems },
-    }).then(() => {}).catch(() => {});
+    // Note: process-bet Edge Function (mines_reveal / mines_cashout) already inserts into bets table.
   }
 
   recordSunMoonRound(rec: Omit<SunMoonRoundRecord, 'id' | 'ts'>) {
@@ -853,7 +849,7 @@ class Store {
         const { data: alreadyUsed, error } = await supabase.rpc('check_ip_signup_bonus', { p_ip: ip });
         if (!error && alreadyUsed) {
           this.signupBonusGrantedCache.add(userId);
-          void supabase.rpc('mark_signup_bonus_granted', { p_user_id: userId }).catch(() => {});
+          void Promise.resolve(supabase.rpc('mark_signup_bonus_granted', { p_user_id: userId })).catch(() => {});
           return 0;
         }
       } catch { /* ignore */ }
@@ -865,7 +861,7 @@ class Store {
       this.signupBonusHistory = [rec, ...this.signupBonusHistory].slice(0, 1000);
       this.pushBalanceHistory({ userId, username, type: 'credit', amount, reason: 'Signup bonus (auto)' });
     }
-    void supabase.rpc('mark_signup_bonus_granted', { p_user_id: userId }).catch(() => {});
+    void Promise.resolve(supabase.rpc('mark_signup_bonus_granted', { p_user_id: userId })).catch(() => {});
     this.signupBonusGrantedCache.add(userId);
     this.persistSignupBonus();
     bus.emit(Topics.SignupBonus, { amount: this.signupBonus, history: this.signupBonusHistory });

@@ -625,14 +625,6 @@ class Cms {
   async setDepositStatus(id: string, status: DepositRequest['status'], utr?: string, reason?: string) {
     const before = this.deposits.find(d => d.id === id);
     this.deposits = this.deposits.map(d => d.id === id ? { ...d, status, utr: utr ?? d.utr, reason: reason ?? d.reason } : d);
-    if (before && before.status !== status) {
-      const statusLabel = status === 'approved' ? 'Successful' : status === 'cancelled' ? 'Cancelled' : status === 'processing' ? 'Processing' : status === 'rejected' ? 'Failed' : status;
-      const reasonText = reason ? `: ${reason}` : '';
-      this.pushFromTemplate('nt_deposit_ok', `Deposit ${statusLabel}`, `Your deposit of ${store.currency}${before.amount.toFixed(2)} via ${before.method} is ${status}${reasonText}.`, status === 'approved' ? 'success' : status === 'processing' ? 'info' : 'warn');
-      if ((status === 'approved' || status === 'rejected') && before.userId) {
-        emailService.sendDepositEmail(before.userId, before.user, `${store.currency}${before.amount.toFixed(2)}`, `${store.currency}0.00`, id, status);
-      }
-    }
     if (status === 'approved') {
       const { data: creditResult, error: creditErr } = await supabase.rpc('admin_approve_deposit_credit', { p_txn_id: id });
       if (creditErr) {
@@ -653,6 +645,19 @@ class Cms {
     this.emitFinance();
     const { error: statusErr } = await supabase.rpc('admin_update_transaction', { p_id: id, p_status: status, p_utr: utr ?? null, p_reason: reason ?? null });
     if (statusErr) { this.toast({ title: 'Status update failed', body: statusErr.message, kind: 'alert' }); throw statusErr; }
+    if (before && before.status !== status) {
+      const statusLabel = status === 'approved' ? 'Successful' : status === 'cancelled' ? 'Cancelled' : status === 'processing' ? 'Processing' : status === 'rejected' ? 'Failed' : status;
+      const reasonText = reason ? `: ${reason}` : '';
+      this.pushFromTemplate('nt_deposit_ok', `Deposit ${statusLabel}`, `Your deposit of ${store.currency}${before.amount.toFixed(2)} via ${before.method} is ${status}${reasonText}.`, status === 'approved' ? 'success' : status === 'processing' ? 'info' : 'warn');
+      if ((status === 'approved' || status === 'rejected') && before.userId) {
+        let updatedBal = 0;
+        try {
+          const { data: prof } = await supabase.from('profiles').select('balance').eq('id', before.userId).maybeSingle();
+          updatedBal = Number((prof as { balance?: number } | null)?.balance ?? 0) || 0;
+        } catch { /* ignore */ }
+        emailService.sendDepositEmail(before.userId, before.user, `${store.currency}${before.amount.toFixed(2)}`, `${store.currency}${updatedBal.toFixed(2)}`, id, status);
+      }
+    }
   }
 
   async setWithdrawalStatus(id: string, status: WithdrawalRequest['status'], utr?: string, reason?: string) {
@@ -669,17 +674,17 @@ class Cms {
             await supabase.from('profiles').update({ balance: refundedBalance }).eq('id', before.userId);
           } else {
             if (before.user && before.user !== 'Unknown') {
-              await supabase.rpc('admin_credit_balance', { p_username: before.user, p_amount: before.amount }).catch(() => {});
+              await Promise.resolve(supabase.rpc('admin_credit_balance', { p_username: before.user, p_amount: before.amount })).catch(() => {});
             }
           }
         } catch (e) {
           if (before.user && before.user !== 'Unknown') {
-            await supabase.rpc('admin_credit_balance', { p_username: before.user, p_amount: before.amount }).catch(() => {});
+            await Promise.resolve(supabase.rpc('admin_credit_balance', { p_username: before.user, p_amount: before.amount })).catch(() => {});
           }
           console.warn('[cms] withdrawal refund error:', e);
         }
       } else if (before.user && before.user !== 'Unknown') {
-        await supabase.rpc('admin_credit_balance', { p_username: before.user, p_amount: before.amount }).catch(() => {});
+        await Promise.resolve(supabase.rpc('admin_credit_balance', { p_username: before.user, p_amount: before.amount })).catch(() => {});
       }
       const currentSession = auth.getSession();
       if (currentSession?.userId && currentSession.userId === before.userId) {
@@ -1006,7 +1011,7 @@ class Cms {
   recordReferralSignup(referrerId: string, referredUserId: string, _referredUsername: string) {
     const existing = this.referrals.find(r => r.referredUserId === referredUserId);
     if (existing) return;
-    void supabase.rpc('record_referral_signup', { p_referrer_id: referrerId, p_referred_id: referredUserId }).catch(() => {});
+    void Promise.resolve(supabase.rpc('record_referral_signup', { p_referrer_id: referrerId, p_referred_id: referredUserId })).catch(() => {});
   }
 
   async loadAffiliates() {
@@ -1057,13 +1062,13 @@ class Cms {
   async approveAffiliate(id: string, revSharePct: number) {
     this.affiliates = this.affiliates.map(a => a.id === id ? { ...a, status: 'approved' as const, revSharePct } : a);
     bus.emit(Topics.Affiliates, this.affiliates);
-    await supabase.rpc('admin_approve_affiliate', { p_id: id, p_rev_share_pct: revSharePct }).catch(() => {});
+    await Promise.resolve(supabase.rpc('admin_approve_affiliate', { p_id: id, p_rev_share_pct: revSharePct })).catch(() => {});
   }
 
   async rejectAffiliate(id: string) {
     this.affiliates = this.affiliates.map(a => a.id === id ? { ...a, status: 'rejected' as const } : a);
     bus.emit(Topics.Affiliates, this.affiliates);
-    await supabase.rpc('admin_reject_affiliate', { p_id: id }).catch(() => {});
+    await Promise.resolve(supabase.rpc('admin_reject_affiliate', { p_id: id })).catch(() => {});
   }
 
   async hashPassword(plain: string): Promise<string> {
@@ -1079,7 +1084,7 @@ class Cms {
     if (patch.vipLevel !== undefined) update.vip_level = patch.vipLevel;
     if (patch.isActive !== undefined) update.is_active = patch.isActive;
     if (Object.keys(update).length > 0) {
-      await supabase.from('profiles').update(update).eq('id', userId).catch(() => {});
+      await Promise.resolve(supabase.from('profiles').update(update).eq('id', userId)).catch(() => {});
     }
     this.adminUsers = this.adminUsers.map(u =>
       u.id === userId ? { ...u, ...(patch.username !== undefined ? { username: patch.username } : {}), ...(patch.vipLevel !== undefined ? { vipLevel: patch.vipLevel } : {}) } : u,

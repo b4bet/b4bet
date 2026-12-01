@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Users, Plus, Minus, ShieldAlert, Search, Eye, RefreshCw } from 'lucide-react';
 import { supabaseGetUsers, supabaseUpdateBalance, type SupabaseProfile } from '../../lib/supabaseIntegration';
+import { cms } from '../../lib/cms';
 
 function fmt(n: number) {
   return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -53,7 +54,7 @@ export default function UsersTab() {
       setAdjustId(null); setAmount(''); setReason('');
     } catch (e) {
       console.error('Balance update error:', e);
-      alert('Balance update failed');
+      cms.toast({ title: 'Balance update failed', kind: 'alert' });
     }
   };
 

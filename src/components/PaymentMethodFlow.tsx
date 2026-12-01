@@ -129,6 +129,11 @@ export default function PaymentMethodFlow({ flow, open, onClose }: Props) {
     if (e && 'preventDefault' in e) e.preventDefault();
     if (!selected || submitting) return;
 
+    if (!userId) {
+      showPopup('Login Required', 'Please log in to submit a deposit or withdrawal.');
+      return;
+    }
+
     const amt = Number(amount);
     const limits = getEffectiveLimits();
 
@@ -151,35 +156,52 @@ export default function PaymentMethodFlow({ flow, open, onClose }: Props) {
     try {
       let destLabel = selected.label;
       const destDetails: Record<string, string> = { amount: String(amt) };
+      const trimmedDest = destination.trim();
 
       if (selected.kind === 'upi') {
-        if (destination.trim()) destDetails['upiId'] = destination.trim();
+        if (trimmedDest) destDetails['upiId'] = trimmedDest;
         if (upiName.trim()) destDetails['upiName'] = upiName.trim();
       } else if (selected.kind === 'bank') {
-        if (destination.trim()) { destDetails['accountNumber'] = destination.trim(); destDetails['ifsc'] = details.trim(); }
+        if (trimmedDest) { destDetails['accountNumber'] = trimmedDest; destDetails['ifsc'] = details.trim(); }
       } else if (selected.kind === 'crypto' && selectedCrypto) {
         destLabel = `${selected.label} - ${selectedCrypto.name} (${selectedCrypto.network})`;
         destDetails['currency'] = selectedCrypto.name;
         destDetails['network'] = selectedCrypto.network;
-        destDetails['walletAddress'] = destination.trim();
+        destDetails['walletAddress'] = trimmedDest;
         destDetails['gasFee'] = String(selectedCrypto.gasFee || 0);
       }
 
       const meta: Record<string, unknown> = {
         username: user,
         method: destLabel,
+        ...(trimmedDest ? { destination: trimmedDest } : {}),
+        ...(selected.kind === 'upi' && trimmedDest ? { upi_id: trimmedDest } : {}),
+        ...(selected.kind === 'upi' && upiName.trim() ? { upiName: upiName.trim() } : {}),
         ...(utr.trim() ? { utr: utr.trim() } : {}),
         details: JSON.stringify(destDetails),
       };
 
+      let deductedPrevBalance = balance;
       if (flow === 'withdrawal') {
-        const newBal = Math.max(0, balance - amt);
-        if (userId) await supabase.from('profiles').update({ balance: newBal }).eq('id', userId);
+        const { data: freshProfile } = await supabase.from('profiles').select('balance').eq('id', userId).maybeSingle();
+        deductedPrevBalance = freshProfile ? Number((freshProfile as { balance: number }).balance) || 0 : balance;
+        if (amt > deductedPrevBalance) {
+          showPopup('Insufficient Balance', `Available: ${store.currency}${deductedPrevBalance.toFixed(2)}`);
+          setSubmitting(false);
+          return;
+        }
+        const newBal = Math.max(0, Math.round((deductedPrevBalance - amt) * 100) / 100);
+        const { error: balErr } = await supabase.from('profiles').update({ balance: newBal }).eq('id', userId);
+        if (balErr) {
+          showPopup('Withdrawal Failed', balErr.message || 'Could not update balance.');
+          setSubmitting(false);
+          return;
+        }
         store.debitLocalOnly(amt);
       }
 
       const { error: insertErr } = await supabase.from('transactions').insert({
-        user_id: userId ?? null,
+        user_id: userId,
         type: flow,
         amount: amt,
         reference: `${user} - ${destLabel}`,
@@ -188,8 +210,8 @@ export default function PaymentMethodFlow({ flow, open, onClose }: Props) {
       });
 
       if (insertErr) {
-        if (flow === 'withdrawal' && userId) {
-          await supabase.from('profiles').update({ balance: balance }).eq('id', userId);
+        if (flow === 'withdrawal') {
+          await supabase.from('profiles').update({ balance: deductedPrevBalance }).eq('id', userId);
           store.creditLocalOnly(amt);
         }
         showPopup('Submission Failed', insertErr.message || 'Please try again.');

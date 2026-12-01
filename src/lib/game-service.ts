@@ -6,7 +6,9 @@
  * The browser is a pure display layer — it NEVER computes win/loss locally.
  */
 
-const EDGE_FN = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/process-bet`;
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from '@/integrations/supabase/client';
+
+const EDGE_FN = `${SUPABASE_URL}/functions/v1/process-bet`;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -86,7 +88,7 @@ async function get<T>(params: Record<string, string>): Promise<T> {
   const qs = new URLSearchParams(params).toString();
   const res = await fetch(`${EDGE_FN}?${qs}`, {
     method: "GET",
-    headers: { "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY },
+    headers: { "apikey": SUPABASE_ANON_KEY },
   });
   const data = await res.json() as T & { error?: string };
   if (!res.ok || data.error) throw new Error((data as { error?: string }).error ?? "Server error");
@@ -99,7 +101,7 @@ async function post<T>(body: Record<string, unknown>): Promise<T> {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY,
+      "apikey": SUPABASE_ANON_KEY,
     },
     body: JSON.stringify(body),
   });
@@ -118,7 +120,7 @@ async function postSoft<T>(body: Record<string, unknown>): Promise<T> {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY,
+      "apikey": SUPABASE_ANON_KEY,
     },
     body: JSON.stringify(body),
   });

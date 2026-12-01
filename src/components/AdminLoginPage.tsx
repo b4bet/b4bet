@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { LogIn, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../integrations/supabase/client';
-import { cms } from '../lib/cms';
+import { cms, ALL_PERMISSIONS } from '../lib/cms';
 import type { StaffRole, PermissionKey } from '../lib/cms';
 
 async function sha256Hex(plain: string): Promise<string> {
@@ -103,12 +103,7 @@ export default function AdminLoginPage() {
       const isOwner = staffRow.role === 'super_admin';
       const role: StaffRole = (staffRow.role === 'super_admin' || staffRow.role === 'admin') ? 'finance' : 'support';
       const permissions = isOwner
-        ? Object.fromEntries(
-            ['finance','banner','deposit','emails','staff','marketing','algos','users','smtp',
-             'currencies','crm','intercom','notify','gateways','tickets','history','withdrawals',
-             'redeem','gameSettings','paymentMethods','dynamicPages','ban','notifyManager']
-              .map((k) => [k, true])
-          ) as Record<PermissionKey, boolean>
+        ? Object.fromEntries(ALL_PERMISSIONS.map((k) => [k, true])) as Record<PermissionKey, boolean>
         : (staffRow.permissions ?? {}) as Record<PermissionKey, boolean>;
 
       const staffAccount = {

@@ -1,5 +1,5 @@
 // Auth manager - Supabase Auth backend
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '@/integrations/supabase/client';
 import { bus, Topics } from './bus';
 import { store } from './store';
 import { cms } from './cms';
@@ -44,9 +44,13 @@ async function getClientIp(): Promise<string> {
 
 async function recordSignupIp(accessToken: string, action: 'signup' | 'login' = 'signup'): Promise<string> {
   try {
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/record-ip`, {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/record-ip`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': `Bearer ${accessToken}`,
+      },
       body: JSON.stringify({ action }),
     });
     if (!res.ok) return '';
@@ -109,6 +113,7 @@ class AuthManager {
   // Flag: set to true once user explicitly logs in or out — prevents
   // background loadSession() from overwriting a fresh manual session.
   private sessionSettled = false;
+  private pendingResetEmail = '';
 
   constructor() {
     this.loadSession();
@@ -168,6 +173,7 @@ class AuthManager {
   private emitState() { bus.emit(Topics.AuthState, this.session); }
   getSession(): AuthSession | null { return this.session; }
   isLoggedIn(): boolean { return this.session !== null; }
+  isSessionSettled(): boolean { return this.sessionSettled; }
 
   async register(username: string, email: string, password: string, referralCode: string, mobile: string): Promise<{ ok: boolean; error?: string }> {
     const uname = username.trim();
@@ -235,8 +241,8 @@ class AuthManager {
         // Update registration_ip in background once IP resolves
         ipPromise.then((realIp) => {
           if (realIp) {
-            void supabase.from('profiles').update({ registration_ip: realIp }).eq('id', data.user!.id).catch(() => {});
-            void logUserIp(data.user!.id, realIp, 'signup').catch?.(() => {});
+            void Promise.resolve(supabase.from('profiles').update({ registration_ip: realIp }).eq('id', data.user!.id)).catch(() => {});
+            void logUserIp(data.user!.id, realIp, 'signup').catch(() => {});
           }
         }).catch(() => {});
 
@@ -289,7 +295,7 @@ class AuthManager {
               this.session = { userId: d.user.id, accountId, username: (d.user.user_metadata['username'] as string) || username, email: d.user.email || '', loggedInAt: Date.now() };
               this.sessionSettled = true;
               this.persistSession(); this.emitState(); this.applyPendingReferralRewards();
-              if (accountId) void supabase.from('profiles').update({ account_id: accountId }).eq('id', d.user.id).then(() => {}).catch(() => {});
+              if (accountId) void Promise.resolve(supabase.from('profiles').update({ account_id: accountId }).eq('id', d.user.id)).catch(() => {});
               void logIpWithFallback(d.user.id, d.session?.access_token, 'login');
               cms.pushFromTemplate('nt_login', 'Logged In', `Welcome back, ${this.session.username}!`, 'success');
               return { ok: true };
@@ -304,7 +310,7 @@ class AuthManager {
       email: idLower.includes('@') ? idLower : `${idLower}@b4bet.local`, password,
     });
     if (error) {
-      const { data: profileData } = await supabase.from('profiles').select('id').eq('username', idLower).single();
+      const { data: profileData } = await supabase.from('profiles').select('id').eq('username', idLower).maybeSingle();
       if (profileData) {
         const { data: d2, error: e2 } = await supabase.auth.signInWithPassword({
           email: idLower.includes('@') ? idLower : `${idLower}@placeholder.local`, password,
@@ -315,7 +321,7 @@ class AuthManager {
           this.session = { userId: d2.user.id, accountId, username: (d2.user.user_metadata['username'] as string) || idLower, email: d2.user.email || '', loggedInAt: Date.now() };
           this.sessionSettled = true;
           this.persistSession(); this.emitState(); this.applyPendingReferralRewards();
-          if (accountId) void supabase.from('profiles').update({ account_id: accountId }).eq('id', d2.user.id).then(() => {}).catch(() => {});
+          if (accountId) void Promise.resolve(supabase.from('profiles').update({ account_id: accountId }).eq('id', d2.user.id)).catch(() => {});
           void logIpWithFallback(d2.user.id, d2.session?.access_token, 'login');
           cms.pushFromTemplate('nt_login', 'Logged In', `Welcome back, ${this.session.username}!`, 'success');
           return { ok: true };
@@ -328,7 +334,7 @@ class AuthManager {
     this.session = { userId: data.user.id, accountId, username: (data.user.user_metadata['username'] as string) || idLower, email: data.user.email || '', loggedInAt: Date.now() };
     this.sessionSettled = true;
     this.persistSession(); this.emitState(); this.applyPendingReferralRewards();
-    if (accountId) void supabase.from('profiles').update({ account_id: accountId }).eq('id', data.user.id).then(() => {}).catch(() => {});
+    if (accountId) void Promise.resolve(supabase.from('profiles').update({ account_id: accountId }).eq('id', data.user.id)).catch(() => {});
     void logIpWithFallback(data.user.id, data.session?.access_token, 'login');
     cms.pushFromTemplate('nt_login', 'Logged In', `Welcome back, ${this.session.username}!`, 'success');
     return { ok: true };
@@ -351,16 +357,32 @@ class AuthManager {
   async forgotPassword(email: string): Promise<{ ok: boolean; error?: string }> {
     const umail = email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(umail)) return { ok: false, error: 'Please enter a valid email address.' };
-    const { error } = await supabase.auth.resetPasswordForEmail(umail, { redirectTo: `${window.location.origin}/reset-password` });
+    this.pendingResetEmail = umail;
+    const { error } = await supabase.auth.signInWithOtp({
+      email: umail,
+      options: { shouldCreateUser: false },
+    });
     if (error) return { ok: false, error: error.message };
-    cms.toast({ title: 'Password reset sent', body: `A recovery link was sent to ${umail}. Check your inbox.`, kind: 'success' });
+    cms.toast({ title: 'Reset code sent', body: `A 6-digit recovery code was sent to ${umail}. Check your inbox.`, kind: 'success' });
     return { ok: true };
   }
 
-  async resetPassword(_code: string, newPassword: string): Promise<{ ok: boolean; error?: string }> {
+  async resetPassword(code: string, newPassword: string, email?: string): Promise<{ ok: boolean; error?: string }> {
+    const trimmedCode = code.trim();
+    const targetEmail = (email || this.pendingResetEmail).trim().toLowerCase();
+    if (!trimmedCode || trimmedCode.length < 6) return { ok: false, error: 'Please enter the 6-digit reset code from your email.' };
     if (!newPassword || newPassword.length < 6) return { ok: false, error: 'Password must be at least 6 characters.' };
+    if (targetEmail) {
+      const { error: verifyErr } = await supabase.auth.verifyOtp({
+        email: targetEmail,
+        token: trimmedCode,
+        type: 'email',
+      });
+      if (verifyErr) return { ok: false, error: verifyErr.message || 'Invalid or expired reset code.' };
+    }
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) return { ok: false, error: error.message };
+    this.pendingResetEmail = '';
     cms.pushFromTemplate('nt_password_reset', 'Password Reset Successful', 'Your password has been updated successfully.', 'success');
     return { ok: true };
   }
@@ -395,7 +417,7 @@ class AuthManager {
     const username = user?.username ?? id;
     const email = user?.email ?? '';
     const ip = user?.registrationIp ?? sessionStorage.getItem('b4bet.clientIp') ?? '';
-    void supabase.rpc('admin_ban_user', { p_user_id: id, p_username: username, p_email: email, p_ip: ip, p_reason: reason, p_banned_by: bannedBy })
+    void Promise.resolve(supabase.rpc('admin_ban_user', { p_user_id: id, p_username: username, p_email: email, p_ip: ip, p_reason: reason, p_banned_by: bannedBy }))
       .then(() => { void this.loadBansFromSupabase(); }).catch(e => console.error('[auth] banUser error:', e));
     if (user) user.isActive = false;
     this.bannedUsers.push({ userId: id, username, email, ip, banDate: Date.now(), banReason: reason, bannedBy });
@@ -409,7 +431,7 @@ class AuthManager {
     if (!banRecord) return false;
     const banId = banRecord.id;
     if (banId) {
-      void supabase.rpc('admin_unban_user', { p_ban_id: banId, p_reason: reason })
+      void Promise.resolve(supabase.rpc('admin_unban_user', { p_ban_id: banId, p_reason: reason }))
         .then(() => void this.loadBansFromSupabase()).catch(e => console.error('[auth] unbanUser error:', e));
     }
     banRecord.unbanDate = Date.now(); banRecord.unbanReason = reason;

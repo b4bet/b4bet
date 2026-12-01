@@ -297,6 +297,8 @@ class AviatorLoop {
    * so stale server responses can never revert forward progress.
    */
   private phaseSeq = 0;
+  private lastHandledCrashUuid: string | null = null;
+  private pollingActive = false;
 
   constructor() {
     void this.syncFromServer();
@@ -360,9 +362,9 @@ class AviatorLoop {
     }
 
     if (res.phase === 'crashed') {
-      // If local engine has already advanced past this crash (into waiting),
-      // ignore the stale server response to prevent bouncing back.
-      if (this.phase === 'waiting') return;
+      // Only ignore stale crashed response if this exact round's crash was already handled
+      // and local state has moved forward to waiting.
+      if (this.phase === 'waiting' && res.round_uuid && res.round_uuid === this.lastHandledCrashUuid) return;
 
       if (this.phase !== 'crashed') {
         const cp = res.crash_point ?? res.last_crash_point ?? AV_MAX_MULTIPLIER;
@@ -407,13 +409,27 @@ class AviatorLoop {
   // ── Local tick (50ms) ──────────────────────────────────────────────────────
 
   start() {
-    if (this.timer) return;
-    this.timer = setInterval(() => this.tick(), 50);
+    // Initial sync runs in constructor; continuous 300ms server polling is enabled
+    // via setPollingActive(true) when AviatorView mounts.
+  }
+
+  setPollingActive(active: boolean) {
+    if (this.pollingActive === active) return;
+    this.pollingActive = active;
+    if (active) {
+      this.lastPollMs = Date.now();
+      void this.syncFromServer();
+      if (!this.timer) {
+        this.timer = setInterval(() => this.tick(), 50);
+      }
+    } else if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
   }
 
   stop() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    this.setPollingActive(false);
   }
 
   getState(): AviatorEngineState {
@@ -456,9 +472,11 @@ class AviatorLoop {
   private tick() {
     const now = Date.now();
 
-    if (now - this.lastPollMs >= AV_POLL_INTERVAL_MS) {
-      this.lastPollMs = now;
-      void this.syncFromServer();
+    if (this.pollingActive && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      if (now - this.lastPollMs >= AV_POLL_INTERVAL_MS) {
+        this.lastPollMs = now;
+        void this.syncFromServer();
+      }
     }
 
     if (this.phase === 'flying') {
@@ -476,6 +494,7 @@ class AviatorLoop {
 
   private handleCrash(crashAt: number, phaseStartOverride?: number) {
     this.phase = 'crashed';
+    this.lastHandledCrashUuid = this.roundUuid;
     this.phaseStart = phaseStartOverride ?? Date.now();
     this.multiplier = crashAt;
     this.lastCrash = crashAt;

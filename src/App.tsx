@@ -19,6 +19,13 @@ import K3View from './views/K3View';
 import FiveDView from './views/FiveDView';
 import SunVsMoonView from './views/SunVsMoonView';
 import TradingGameView from './views/TradingGameView';
+import VortexView from './views/VortexView';
+import ChickenRoadView from './views/ChickenRoadView';
+import GoRushView from './views/GoRushView';
+import CricketView from './views/CricketView';
+import MotoRacingView from './views/MotoRacingView';
+import SlotGamesView from './views/SlotGamesView';
+import FortuneWheelView from './views/FortuneWheelView';
 import AffiliatePortalView from './views/AffiliatePortalView';
 import LandingPage from './views/LandingPage';
 import NotificationDrawer from './components/NotificationDrawer';
@@ -30,6 +37,7 @@ import AuthModal, { type AuthModalMode } from './components/AuthModal';
 import AdminSupportNotification from './components/AdminSupportNotification';
 import BanPopup from './components/BanPopup';
 import MaintenancePage from './components/MaintenancePage';
+import PasswordRecoveryHandler from './components/PasswordRecoveryHandler';
 import { bus, Topics } from './lib/bus';
 import { crashEngine } from './lib/crashEngine';
 import { startAllPersistentGameEngines } from './lib/persistentGameEngine';
@@ -74,7 +82,13 @@ function applyMaintenance(cfg: MaintenanceConfig | null, isStaff: boolean, isAdm
 }
 
 // Routes where header should be hidden (full-screen game/admin routes)
-const ROUTES_WITHOUT_HEADER: Route[] = ['admin', 'affiliate', 'landing', 'crash', 'mines', 'aviator', 'sunvsmoon', 'trading'];
+const ROUTES_WITHOUT_HEADER: Route[] = [
+  'admin', 'affiliate', 'landing', 'crash', 'mines', 'minesjili', 'aviator',
+  'sunvsmoon', 'trading', 'wingo', 'wingo30', 'wingo1', 'wingo3', 'wingo5',
+  'k3', 'fived', 'vortex', 'chickenroad', 'chickenroad2', 'gorush',
+  'moneycoming', 'fortunegems', 'fortunegems2', 'fortunegems3',
+  'superace', 'fortunegaruda', 'cricket', 'motoracing', 'wheel',
+];
 
 // ─── Splash Screen ────────────────────────────────────────────────────────────
 function SplashScreen() {
@@ -142,9 +156,9 @@ export default function App() {
   const [maintenance, setMaintenance] = useState<MaintenanceConfig | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Hide splash after 3 seconds
+  // Hide splash quickly after initial mount
   useEffect(() => {
-    const t = setTimeout(() => setSplashVisible(false), 3000);
+    const t = setTimeout(() => setSplashVisible(false), 600);
     return () => clearTimeout(t);
   }, []);
 
@@ -198,7 +212,7 @@ export default function App() {
   useEffect(() => {
     // Also validate the current Supabase session on mount as a safety net.
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!session && auth.isLoggedIn()) {
+      if (!session && auth.isLoggedIn() && !auth.isSessionSettled()) {
         // Supabase has no valid session but our local store thinks we're logged
         // in — force a clean logout so state is consistent.
         void auth.logout();
@@ -329,7 +343,8 @@ export default function App() {
 
       <main className={showHeader ? 'pt-[62px]' : ''}>
         {route === 'home' && <HomeView onNavigate={navigate} />}
-        {route === 'mines' && <MinesView />}
+        {route === 'mines' && <MinesView variant="classic" onBack={() => navigate('games')} />}
+        {route === 'minesjili' && <MinesView variant="jili" onBack={() => navigate('games')} />}
         {route === 'games' && <GamesView onNavigate={navigate} />}
         {route === 'deposit' && <DepositView onNavigate={navigate} />}
         {route === 'wallet' && <WalletView onNavigate={navigate} />}
@@ -347,10 +362,27 @@ export default function App() {
         {route === 'history' && <HistoryView onClose={() => navigate('home')} />}
         {route === 'ludo' && <LudoView onBack={() => navigate('home')} />}
         {route === 'crash' && <CrashView />}
-        {route === 'aviator' && <AviatorView onBack={() => navigate('home')} />}
-        {route === 'wingo' && <WingoView />}
-        {route === 'k3' && <K3View />}
-        {route === 'fived' && <FiveDView />}
+        {route === 'aviator' && <AviatorView onBack={() => navigate('games')} />}
+        {route === 'wingo' && <WingoView initialDuration={30} onBack={() => navigate('games')} />}
+        {route === 'wingo30' && <WingoView initialDuration={30} onBack={() => navigate('games')} />}
+        {route === 'wingo1' && <WingoView initialDuration={60} onBack={() => navigate('games')} />}
+        {route === 'wingo3' && <WingoView initialDuration={180} onBack={() => navigate('games')} />}
+        {route === 'wingo5' && <WingoView initialDuration={300} onBack={() => navigate('games')} />}
+        {route === 'k3' && <K3View onBack={() => navigate('games')} />}
+        {route === 'fived' && <FiveDView onBack={() => navigate('games')} />}
+        {route === 'vortex' && <VortexView onBack={() => navigate('games')} />}
+        {route === 'chickenroad' && <ChickenRoadView variant={1} onBack={() => navigate('games')} />}
+        {route === 'chickenroad2' && <ChickenRoadView variant={2} onBack={() => navigate('games')} />}
+        {route === 'gorush' && <GoRushView onBack={() => navigate('games')} />}
+        {route === 'cricket' && <CricketView onBack={() => navigate('games')} />}
+        {route === 'motoracing' && <MotoRacingView onBack={() => navigate('games')} />}
+        {route === 'fortunegems' && <SlotGamesView gameId="fortunegems" onBack={() => navigate('games')} />}
+        {route === 'fortunegems2' && <SlotGamesView gameId="fortunegems2" onBack={() => navigate('games')} />}
+        {route === 'fortunegems3' && <SlotGamesView gameId="fortunegems3" onBack={() => navigate('games')} />}
+        {route === 'moneycoming' && <SlotGamesView gameId="moneycoming" onBack={() => navigate('games')} />}
+        {route === 'superace' && <SlotGamesView gameId="superace" onBack={() => navigate('games')} />}
+        {route === 'fortunegaruda' && <SlotGamesView gameId="fortunegaruda" onBack={() => navigate('games')} />}
+        {route === 'wheel' && <FortuneWheelView onBack={() => navigate('home')} />}
         {route === 'sunvsmoon' && <SunVsMoonView />}
         {route === 'trading' && <TradingGameView />}
         {route === 'affiliate' && <AffiliatePortalView onBack={() => navigate('home')} />}
@@ -369,6 +401,7 @@ export default function App() {
       />
       <SupportChat open={supportChatOpen} onClose={() => setSupportChatOpen(false)} />
       <AuthModal open={authModalOpen} initialMode={authModalMode} onClose={() => setAuthModalOpen(false)} />
+      <PasswordRecoveryHandler onOpenChange={() => openAuthModal('change')} />
       {staffSession && <AdminSupportNotification />}
 
       {isLoggedIn && <BanPopup />}

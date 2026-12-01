@@ -211,7 +211,7 @@ export default function StatsSettingsTab() {
         </div>
         <p className="text-[10px] text-slate-500">
           Displayed as{' '}
-          <span className="text-amber-400 font-bold">₹{(config.paidOut / 100000).toFixed(1)}M</span>{' '}
+          <span className="text-amber-400 font-bold">₹{(config.paidOut / 1_000_000).toFixed(1)}M</span>{' '}
           on home screen.
         </p>
       </div>

@@ -5,6 +5,7 @@ import {
   TrendingDown, TrendingUp, RefreshCw, Wifi, Upload, QrCode, ImageOff,
 } from 'lucide-react';
 import { supabase } from '../../integrations/supabase/client';
+import { cms } from '../../lib/cms';
 
 type MethodFlow = 'deposit' | 'withdrawal';
 type MethodKind = 'bank' | 'upi' | 'crypto' | 'custom';
@@ -97,7 +98,7 @@ export default function PaymentMethodsTab() {
 
   const saveMethod = async () => {
     if (!editing) return;
-    if (!editing.draft.label.trim()) { alert('Method name is required.'); return; }
+    if (!editing.draft.label.trim()) { cms.toast({ title: 'Method name is required.', kind: 'alert' }); return; }
     setSaving(true);
     try {
       const { error } = await supabase.rpc('admin_upsert_manual_method', {
@@ -116,7 +117,7 @@ export default function PaymentMethodsTab() {
       setEditing(null);
     } catch (e) {
       console.error('[PaymentMethodsTab] saveMethod error:', e);
-      alert('Save failed. Check console.');
+      cms.toast({ title: 'Save failed. Check console.', kind: 'alert' });
     } finally {
       setSaving(false);
     }
@@ -159,7 +160,7 @@ export default function PaymentMethodsTab() {
       setEditing({ ...editing, draft: { ...editing.draft, details: { ...editing.draft.details, qrImageUrl: url } } });
     } catch (e) {
       console.error('[PaymentMethodsTab] QR upload error:', e);
-      alert('QR upload failed. Check console.');
+      cms.toast({ title: 'QR upload failed. Check console.', kind: 'alert' });
     } finally {
       setUploadingQr(false);
     }

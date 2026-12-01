@@ -173,7 +173,7 @@ serve(async (req) => {
 
       if (sessionError || !session) {
         // Refund on failure
-        await supabase.rpc("profiles_add_balance", { p_user_id: user_id, p_amount: stakeNum }).catch(() => {});
+        await safeInsert(supabase.rpc("profiles_add_balance", { p_user_id: user_id, p_amount: stakeNum }));
         throw new Error(`Could not create session: ${sessionError?.message ?? "unknown"}`);
       }
 
@@ -978,7 +978,7 @@ serve(async (req) => {
         .maybeSingle();
 
       if (betInsertError) {
-        await supabase.rpc("profiles_add_balance", { p_user_id: user_id, p_amount: betNum }).catch(() => {});
+        await safeInsert(supabase.rpc("profiles_add_balance", { p_user_id: user_id, p_amount: betNum }));
         throw new Error(`Bet record failed: ${betInsertError.message}`);
       }
 
@@ -992,12 +992,44 @@ serve(async (req) => {
 
     // ── aviator_settle ───────────────────────────────────────────────────────
     if (action === "aviator_settle" || action === "aviator_settle_lost") {
-      const { user_id, bet_amount, bust_point, round_uuid } = payload;
+      const { user_id, bet_amount, bust_point, round_uuid, bet_id } = payload;
       if (user_id && bet_amount) {
         const now = new Date().toISOString();
         const bustPt = Number(bust_point ?? 0);
+
+        if (bet_id) {
+          const { data: targetBet } = await supabase
+            .from("bets")
+            .select("id, status")
+            .eq("id", bet_id)
+            .eq("user_id", user_id)
+            .maybeSingle();
+
+          if (targetBet) {
+            if (targetBet.status === "pending") {
+              await safeInsert(
+                supabase.from("bets").update({
+                  win_amount: 0,
+                  multiplier: bustPt,
+                  status: "lost",
+                  resolved_at: now,
+                  bet_details: { game: "aviator", bustPoint: bustPt, cashOutAt: null, round_uuid: round_uuid ?? null },
+                }).eq("id", targetBet.id)
+              );
+            }
+            return new Response(JSON.stringify({ success: true, crash_point: bustPt }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+        }
+
         if (round_uuid) {
-          const { data: pendingBet } = await supabase.from("bets").select("id, status").eq("user_id", user_id).eq("status", "pending").contains("bet_details", { round_uuid }).maybeSingle();
+          const { data: pendingBet } = await supabase
+            .from("bets")
+            .select("id, status")
+            .eq("user_id", user_id)
+            .eq("status", "pending")
+            .contains("bet_details", { round_uuid })
+            .limit(1)
+            .maybeSingle();
           if (pendingBet && pendingBet.status === "pending") {
             await safeInsert(
               supabase.from("bets").update({ win_amount: 0, multiplier: bustPt, status: "lost", resolved_at: now, bet_details: { game: "aviator", bustPoint: bustPt, cashOutAt: null, round_uuid } }).eq("id", pendingBet.id)
@@ -1005,8 +1037,9 @@ serve(async (req) => {
             return new Response(JSON.stringify({ success: true, crash_point: bustPt }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
           }
         }
+
         await safeInsert(
-          supabase.from("bets").insert({ user_id, game_id: "dfec9812-9596-43db-8b70-791200770f2b", round_id: null, bet_amount: Number(bet_amount), win_amount: 0, multiplier: 0, status: "lost", bet_details: { game: "aviator", bustPoint: Number(bust_point ?? 0), cashOutAt: null }, placed_at: now, resolved_at: now })
+          supabase.from("bets").insert({ user_id, game_id: "dfec9812-9596-43db-8b70-791200770f2b", round_id: null, bet_amount: Number(bet_amount), win_amount: 0, multiplier: 0, status: "lost", bet_details: { game: "aviator", bustPoint: bustPt, cashOutAt: null, round_uuid: round_uuid ?? null }, placed_at: now, resolved_at: now })
         );
       }
       return new Response(JSON.stringify({ success: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });

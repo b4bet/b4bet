@@ -106,33 +106,56 @@ export function BettingPanel({
   }, [roundId, bet.placed]);
 
   const limits = store.getGameLimits('aviator');
+  const betRef = useRef(bet);
+  betRef.current = bet;
 
   useEffect(() => {
-    if (bet.roundId !== roundId) {
-      setBet((b) => {
-        const nextRound = { ...b, roundId, placed: false, cashedOutAt: null, pendingNextRound: false, betId: null };
-        const shouldPlace = b.autoBetEnabled || b.pendingNextRound;
-        if (shouldPlace) {
-          if (b.amount < limits.min || b.amount > limits.max) {
-            nextRound.autoBetEnabled = false;
-            nextRound.pendingNextRound = false;
-            cms.toast({ title: 'Bet out of range', body: `Aviator bets must be between ${store.currency}${limits.min} and ${store.currency}${limits.max}`, kind: 'alert' });
-          } else {
-            nextRound.placed = true;
-            nextRound.placedAtMs = Date.now();
-            void onPlaceBet(b.amount).then((res) => {
-              // FIX: capture betId returned directly from server response
-              if (res.ok) { setBet((bb) => ({ ...bb, betId: res.betId ?? bb.betId })); }
-              if (!res.ok) {
-                setBet((bb) => ({ ...bb, autoBetEnabled: false, pendingNextRound: false, placed: false }));
-                if (res.reason === 'insufficient') onInsufficientBalance?.();
-              }
-            });
-          }
-        }
-        return nextRound;
-      });
+    const b = betRef.current;
+    if (b.roundId === roundId) return;
+
+    const shouldPlace = b.autoBetEnabled || b.pendingNextRound;
+    if (!shouldPlace) {
+      setBet((prev) => ({ ...prev, roundId, placed: false, cashedOutAt: null, pendingNextRound: false, betId: null }));
+      return;
     }
+
+    if (b.amount < limits.min || b.amount > limits.max) {
+      setBet((prev) => ({
+        ...prev,
+        roundId,
+        placed: false,
+        cashedOutAt: null,
+        autoBetEnabled: false,
+        pendingNextRound: false,
+        betId: null,
+      }));
+      cms.toast({
+        title: 'Bet out of range',
+        body: `Aviator bets must be between ${store.currency}${limits.min} and ${store.currency}${limits.max}`,
+        kind: 'alert',
+      });
+      return;
+    }
+
+    const placedAtMs = Date.now();
+    setBet((prev) => ({
+      ...prev,
+      roundId,
+      placed: true,
+      cashedOutAt: null,
+      pendingNextRound: false,
+      betId: null,
+      placedAtMs,
+    }));
+
+    void onPlaceBet(b.amount).then((res) => {
+      if (res.ok) {
+        setBet((bb) => ({ ...bb, betId: res.betId ?? bb.betId }));
+      } else {
+        setBet((bb) => ({ ...bb, autoBetEnabled: false, pendingNextRound: false, placed: false, betId: null }));
+        if (res.reason === 'insufficient') onInsufficientBalance?.();
+      }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roundId]);
 

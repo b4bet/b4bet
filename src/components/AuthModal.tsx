@@ -383,7 +383,7 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
     setLoading(true);
     try {
       await new Promise(r => setTimeout(r, 600));
-      const result = await auth.resetPassword(code, newPassword);
+      const result = await auth.resetPassword(code, newPassword, email);
       if (result.ok) {
         setStep('success');
       } else {

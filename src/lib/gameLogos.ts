@@ -5,7 +5,32 @@
 import { supabase } from '@/integrations/supabase/client';
 import { bus, Topics } from './bus';
 
-export type GameKey = 'crash' | 'mines' | 'sunvsmoon' | 'trading' | 'aviator';
+export type GameKey =
+  | 'crash'
+  | 'mines'
+  | 'minesjili'
+  | 'sunvsmoon'
+  | 'trading'
+  | 'aviator'
+  | 'wingo'
+  | 'wingo30'
+  | 'wingo1'
+  | 'wingo3'
+  | 'wingo5'
+  | 'k3'
+  | 'fived'
+  | 'vortex'
+  | 'chickenroad'
+  | 'chickenroad2'
+  | 'gorush'
+  | 'moneycoming'
+  | 'fortunegems'
+  | 'fortunegems2'
+  | 'fortunegems3'
+  | 'superace'
+  | 'fortunegaruda'
+  | 'cricket'
+  | 'motoracing';
 
 type LogoEntry = { url: string; version: number };
 

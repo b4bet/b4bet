@@ -9,6 +9,7 @@ import {
   type SupabaseStaff,
 } from '@/lib/supabaseIntegration';
 import AdminChangePasswordModal from '@/components/AdminChangePasswordModal';
+import { cms } from '@/lib/cms';
 
 // Use the same permission keys as cms.ts for consistency
 const ALL_PERMISSIONS = [
@@ -68,7 +69,7 @@ export default function StaffTab() {
       await load();
     } catch (e) {
       console.error('addStaff error:', e);
-      alert('Failed to add staff member.');
+      cms.toast({ title: 'Failed to add staff member.', kind: 'alert' });
     } finally {
       setSaving(false);
     }
@@ -81,7 +82,7 @@ export default function StaffTab() {
       if (selectedId === id) setSelectedId(null);
       await load();
     } catch {
-      alert('Could not delete staff. Please try again.');
+      cms.toast({ title: 'Could not delete staff. Please try again.', kind: 'alert' });
     }
   };
 

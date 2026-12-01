@@ -15,7 +15,7 @@ import { GameService } from '../lib/game-service';
 import { bus, Topics } from '../lib/bus';
 import { supabase } from '../integrations/supabase/client';
 import { useAdminConfig, useGameLogos, useBalance } from '../lib/hooks';
-import { Bomb, Gem, Flag, Play, HandCoins, RefreshCw } from 'lucide-react';
+import { Bomb, Gem, Flag, Play, HandCoins, RefreshCw, ArrowLeft } from 'lucide-react';
 
 // ── Local UI state ────────────────────────────────────────────────────────────
 
@@ -189,7 +189,12 @@ function Cell({
 
 // ── Main view ─────────────────────────────────────────────────────────────────
 
-export default function MinesView() {
+interface MinesViewProps {
+  variant?: 'classic' | 'jili';
+  onBack?: () => void;
+}
+
+export default function MinesView({ variant = 'classic', onBack }: MinesViewProps = {}) {
   // Stake persists across rounds — never reset to default
   const [stakeStr, setStakeStr] = useState(() => String(store.getGameDefaultBet('mines')));
   const [minesInput, setMinesInput] = useState(3);
@@ -325,11 +330,23 @@ export default function MinesView() {
       {/* ── STICKY HEADER ── */}
       <div className="sticky top-0 z-10 flex-shrink-0 flex items-center justify-between px-4 py-2 border-b border-borderline-900 bg-midnight-900/95 backdrop-blur-sm">
         <div className="flex items-center gap-2.5">
-          {gameLogos['mines'] ? (
-            <img src={gameLogos['mines']} alt="Mines" className="w-7 h-7 rounded-lg object-cover" />
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to Games"
+              className="w-8 h-8 rounded-lg bg-slatepanel-800 border border-borderline-900 grid place-items-center text-slate-200 active:scale-95"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
+          {gameLogos[variant === 'jili' ? 'minesjili' : 'mines'] || gameLogos['mines'] ? (
+            <img src={gameLogos[variant === 'jili' ? 'minesjili' : 'mines'] ?? gameLogos['mines']} alt="Mines" className="w-7 h-7 rounded-lg object-cover" />
           ) : null}
           <div>
-            <p className="font-display font-extrabold text-white text-sm leading-tight">Mines</p>
+            <p className="font-display font-extrabold text-white text-sm leading-tight">
+              {variant === 'jili' ? 'Mines Gold' : 'Mines'}
+            </p>
             <p className="text-[10px] text-slate-500 leading-tight">5×5 grid · {game.active ? game.mineCount : minesInput} mines hidden</p>
           </div>
         </div>

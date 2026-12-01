@@ -132,14 +132,14 @@ export default function RequestsTab() {
 
   const handleAccept = async (id: string) => {
     const txn = transactions.find((t) => t.id === id);
-    if (!txn) { alert('Could not find this request in the loaded list. Try Refresh.'); return; }
+    if (!txn) { cms.toast({ title: 'Could not find this request in the loaded list. Try Refresh.', kind: 'alert' }); return; }
     setUpdatingId(id);
     try {
       if (txn.type === 'deposit') await cms.setDepositStatus(id, 'processing');
       else await cms.setWithdrawalStatus(id, 'processing');
       setTransactions((prev) => prev.map((t) => t.id === id ? { ...t, status: 'processing' } : t));
     } catch (e) {
-      alert('Accept failed: ' + (e instanceof Error ? e.message : String(e)));
+      cms.toast({ title: 'Accept failed', body: e instanceof Error ? e.message : String(e), kind: 'alert' });
     } finally { setUpdatingId(null); }
   };
 
@@ -152,7 +152,7 @@ export default function RequestsTab() {
 
     if (mode === 'accept') {
       const utr = inputVal.trim();
-      if (!utr) { alert('UTR / Transaction ID is required to accept.'); return; }
+      if (!utr) { cms.toast({ title: 'UTR / Transaction ID is required to accept.', kind: 'alert' }); return; }
       setUpdatingId(id);
       try {
         if (isDeposit) await cms.setDepositStatus(id, 'approved', utr);
@@ -160,7 +160,7 @@ export default function RequestsTab() {
         setTransactions((prev) => prev.map((t) => t.id === id ? { ...t, status: 'completed' } : t));
         setLocalMeta((prev) => ({ ...prev, [id]: { ...prev[id], utr } }));
       } catch (e) {
-        alert('Approve failed: ' + (e instanceof Error ? e.message : String(e)));
+        cms.toast({ title: 'Approve failed', body: e instanceof Error ? e.message : String(e), kind: 'alert' });
         return;
       } finally { setUpdatingId(null); }
     } else {
@@ -172,7 +172,7 @@ export default function RequestsTab() {
         setTransactions((prev) => prev.map((t) => t.id === id ? { ...t, status: 'cancelled' } : t));
         if (reason) setLocalMeta((prev) => ({ ...prev, [id]: { ...prev[id], reason } }));
       } catch (e) {
-        alert('Cancel failed: ' + (e instanceof Error ? e.message : String(e)));
+        cms.toast({ title: 'Cancel failed', body: e instanceof Error ? e.message : String(e), kind: 'alert' });
         return;
       } finally { setUpdatingId(null); }
     }

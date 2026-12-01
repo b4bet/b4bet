@@ -14,7 +14,7 @@ export default function ProfileView({
   onOpenMenu,
 }: {
   onNavigate: (r: Route) => void;
-  onOpenSupportChat?: () => void;
+  onOpenSupport?: () => void;
   onOpenAuthModal?: (mode: AuthModalMode) => void;
   onOpenMenu?: () => void;
 }) {

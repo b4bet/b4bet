@@ -58,11 +58,11 @@ export default function SupportChat({ open, onClose }: Props) {
         const newTicket = cms.createTicket(accountId, 'Support', body);
         // If there are attachments add them as a follow-up message
         if (pending.length > 0 && newTicket) {
-          cms.addTicketMessage(newTicket.id, '', 'user', undefined);
+          cms.addTicketMessage(newTicket.id, '', 'user', [...pending]);
         }
       } else {
         // Existing ticket — append message
-        cms.addTicketMessage(ticket.id, body, 'user', undefined);
+        cms.addTicketMessage(ticket.id, body, 'user', pending.length > 0 ? [...pending] : undefined);
       }
       setText('');
       setPending([]);

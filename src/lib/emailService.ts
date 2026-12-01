@@ -1,6 +1,6 @@
 // Email service — calls the send-email Supabase Edge Function
 // Supports sending by email address (to) or by userId (server resolves email securely)
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '@/integrations/supabase/client';
 
 type EmailType = 'welcome' | 'depositSuccess' | 'withdrawalStatus' | 'forgotPassword';
 
@@ -30,8 +30,8 @@ async function sendEmail(
   if (!emailEnabled[type]) return;
 
   try {
-    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string || '';
-    const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string || '';
+    const supabaseUrl = SUPABASE_URL;
+    const anonKey = SUPABASE_ANON_KEY;
     if (!supabaseUrl) return;
 
     const { data: { session } } = await supabase.auth.getSession();

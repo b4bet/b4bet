@@ -8,7 +8,7 @@ import {
   initials,
 } from './game/format';
 import { auth } from '../../lib/auth';
-import { supabase } from '../../integrations/supabase/client';
+import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../../integrations/supabase/client';
 
 export interface BetRecord {
   id: string;
@@ -46,9 +46,9 @@ async function fetchMyBetsHistory(): Promise<BetRecord[]> {
   const session = auth.getSession();
   if (!session) return [];
   try {
-    const EDGE_FN = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/process-bet`;
+    const EDGE_FN = `${SUPABASE_URL}/functions/v1/process-bet`;
     const res = await fetch(`${EDGE_FN}?action=aviator_my_bets&user_id=${session.userId}`, {
-      headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
+      headers: { apikey: SUPABASE_ANON_KEY },
     });
     const data = await res.json() as {
       bets?: {

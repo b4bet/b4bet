@@ -81,13 +81,17 @@ function BetConsole({ id }: { id: 'A' | 'B' }) {
   const place = () => {
     if (!auth.getSession()) { bus.emit('auth:open_modal' as Parameters<typeof bus.emit>[0], 'login'); return; }
     const amt = parseFloat(amountStr);
-    if (!Number.isNaN(amt) && amt > store.balance) {
+    if (Number.isNaN(amt) || amt <= 0) {
+      setError('Enter a valid stake');
+      return;
+    }
+    if (amt > store.balance) {
       setError('Insufficient balance');
       bus.emit(Topics.InsufficientBalance);
       return;
     }
     const crashLimits = store.getGameLimits('crash');
-    if (!Number.isNaN(amt) && (amt < crashLimits.min || amt > crashLimits.max)) {
+    if (amt < crashLimits.min || amt > crashLimits.max) {
       setError(`Stake must be between ${store.currency}${crashLimits.min} and ${store.currency}${crashLimits.max}`);
       return;
     }

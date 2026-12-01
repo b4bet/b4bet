@@ -396,6 +396,7 @@ export default function TradingGameView({ onBack }: { onBack?: () => void }) {
   const currentPriceRef = useRef(currentPrice);
   const assetRef        = useRef(selectedAsset);
   const betsPanelRef    = useRef<HTMLDivElement>(null);
+  const settledIdsRef   = useRef<Set<string>>(new Set());
 
   useEffect(() => { activeBetsRef.current = activeBets; }, [activeBets]);
   useEffect(() => { currentPriceRef.current = currentPrice; }, [currentPrice]);
@@ -463,97 +464,109 @@ export default function TradingGameView({ onBack }: { onBack?: () => void }) {
   const resolveBets = useCallback(() => {
     const now = Date.now();
     const cp  = currentPriceRef.current;
-    setActiveBets((prev) => {
-      const remaining: ActiveBet[] = [];
-      const updated = prev.map((bet) => {
-        const tr = Math.max(0, Math.floor((bet.expiryTimestamp - now) / 1000));
-        const isWinning =
-          (bet.direction === 'UP'   && cp > bet.entryPrice) ||
-          (bet.direction === 'DOWN' && cp < bet.entryPrice);
-        return { ...bet, currentPrice: cp, timeRemaining: tr, isWinning };
-      });
-      updated.forEach((bet) => {
-        if (bet.timeRemaining <= 0) {
-          const won =
-            (bet.direction === 'UP'   && bet.currentPrice > bet.entryPrice) ||
-            (bet.direction === 'DOWN' && bet.currentPrice < bet.entryPrice);
+    const curSymbol = assetRef.current.symbol;
+    const currentList = activeBetsRef.current;
+    if (currentList.length === 0) return;
 
-          const session = auth.getSession();
-          if (session) {
-            void GameService.tradingSettle(
-              session.userId,
-              bet.asset.symbol,
-              bet.direction,
-              bet.betAmount,
-              bet.entryPrice,
-              bet.currentPrice,
-              bet.payoutPercentage,
-            ).then((res) => {
-              if (res.success && res.balance_after != null) {
-                store.setBalance(res.balance_after);
-                if (res.won) {
-                  addToast(`WIN +${store.currency}${Math.floor(res.profit)} on ${bet.asset.symbol}`, 'win');
-                } else {
-                  addToast(`LOSS -${store.currency}${Math.floor(bet.betAmount)} on ${bet.asset.symbol}`, 'lose');
-                }
-                store.recordTradingBet({
-                  symbol: bet.asset.symbol,
-                  direction: bet.direction,
-                  stake: bet.betAmount,
-                  duration: bet.durationMinutes,
-                  entryPrice: bet.entryPrice,
-                  exitPrice: bet.currentPrice,
-                  payout: bet.payoutPercentage,
-                  win: res.won ? res.payout : 0,
-                  won: res.won,
-                } as Omit<TradingBetRecord, 'id' | 'ts'>);
-              } else {
-                const payout = won ? bet.betAmount + (bet.betAmount * bet.payoutPercentage / 100) : 0;
-                if (won) {
-                  store.credit(payout);
-                  addToast(`WIN +${store.currency}${Math.floor(payout - bet.betAmount)} on ${bet.asset.symbol}`, 'win');
-                } else {
-                  addToast(`LOSS -${store.currency}${Math.floor(bet.betAmount)} on ${bet.asset.symbol}`, 'lose');
-                }
-                store.recordTradingBet({
-                  symbol: bet.asset.symbol,
-                  direction: bet.direction,
-                  stake: bet.betAmount,
-                  duration: bet.durationMinutes,
-                  entryPrice: bet.entryPrice,
-                  exitPrice: bet.currentPrice,
-                  payout: bet.payoutPercentage,
-                  win: won ? payout : 0,
-                  won,
-                } as Omit<TradingBetRecord, 'id' | 'ts'>);
-              }
-            }).catch(() => {
-              const payout = won ? bet.betAmount + (bet.betAmount * bet.payoutPercentage / 100) : 0;
-              if (won) {
-                store.credit(payout);
-                addToast(`WIN +${store.currency}${Math.floor(payout - bet.betAmount)} on ${bet.asset.symbol}`, 'win');
-              } else {
-                addToast(`LOSS -${store.currency}${Math.floor(bet.betAmount)} on ${bet.asset.symbol}`, 'lose');
-              }
-              store.recordTradingBet({
-                symbol: bet.asset.symbol,
-                direction: bet.direction,
-                stake: bet.betAmount,
-                duration: bet.durationMinutes,
-                entryPrice: bet.entryPrice,
-                exitPrice: bet.currentPrice,
-                payout: bet.payoutPercentage,
-                win: won ? payout : 0,
-                won,
-              } as Omit<TradingBetRecord, 'id' | 'ts'>);
-            });
+    const remaining: ActiveBet[] = [];
+    const expired: ActiveBet[] = [];
+
+    for (const bet of currentList) {
+      const tr = Math.max(0, Math.floor((bet.expiryTimestamp - now) / 1000));
+      const effectivePrice = bet.asset.symbol === curSymbol ? cp : bet.currentPrice;
+      const isWinning =
+        (bet.direction === 'UP'   && effectivePrice > bet.entryPrice) ||
+        (bet.direction === 'DOWN' && effectivePrice < bet.entryPrice);
+      const updatedBet: ActiveBet = { ...bet, currentPrice: effectivePrice, timeRemaining: tr, isWinning };
+      if (updatedBet.timeRemaining <= 0) {
+        expired.push(updatedBet);
+      } else {
+        remaining.push(updatedBet);
+      }
+    }
+
+    activeBetsRef.current = remaining;
+    setActiveBets(remaining);
+
+    for (const bet of expired) {
+      if (settledIdsRef.current.has(bet.id)) continue;
+      settledIdsRef.current.add(bet.id);
+
+      const won =
+        (bet.direction === 'UP'   && bet.currentPrice > bet.entryPrice) ||
+        (bet.direction === 'DOWN' && bet.currentPrice < bet.entryPrice);
+
+      const session = auth.getSession();
+      if (!session) continue;
+
+      void GameService.tradingSettle(
+        session.userId,
+        bet.asset.symbol,
+        bet.direction,
+        bet.betAmount,
+        bet.entryPrice,
+        bet.currentPrice,
+        bet.payoutPercentage,
+      ).then((res) => {
+        if (res.success && res.balance_after != null) {
+          store.setBalance(res.balance_after);
+          if (res.won) {
+            addToast(`WIN +${store.currency}${Math.floor(res.profit)} on ${bet.asset.symbol}`, 'win');
+          } else {
+            addToast(`LOSS -${store.currency}${Math.floor(bet.betAmount)} on ${bet.asset.symbol}`, 'lose');
           }
+          store.recordTradingBet({
+            symbol: bet.asset.symbol,
+            direction: bet.direction,
+            stake: bet.betAmount,
+            duration: bet.durationMinutes,
+            entryPrice: bet.entryPrice,
+            exitPrice: bet.currentPrice,
+            payout: bet.payoutPercentage,
+            win: res.won ? res.payout : 0,
+            won: res.won,
+          } as Omit<TradingBetRecord, 'id' | 'ts'>);
         } else {
-          remaining.push(bet);
+          const payout = won ? bet.betAmount + (bet.betAmount * bet.payoutPercentage / 100) : 0;
+          if (won) {
+            store.credit(payout);
+            addToast(`WIN +${store.currency}${Math.floor(payout - bet.betAmount)} on ${bet.asset.symbol}`, 'win');
+          } else {
+            addToast(`LOSS -${store.currency}${Math.floor(bet.betAmount)} on ${bet.asset.symbol}`, 'lose');
+          }
+          store.recordTradingBet({
+            symbol: bet.asset.symbol,
+            direction: bet.direction,
+            stake: bet.betAmount,
+            duration: bet.durationMinutes,
+            entryPrice: bet.entryPrice,
+            exitPrice: bet.currentPrice,
+            payout: bet.payoutPercentage,
+            win: won ? payout : 0,
+            won,
+          } as Omit<TradingBetRecord, 'id' | 'ts'>);
         }
+      }).catch(() => {
+        const payout = won ? bet.betAmount + (bet.betAmount * bet.payoutPercentage / 100) : 0;
+        if (won) {
+          store.credit(payout);
+          addToast(`WIN +${store.currency}${Math.floor(payout - bet.betAmount)} on ${bet.asset.symbol}`, 'win');
+        } else {
+          addToast(`LOSS -${store.currency}${Math.floor(bet.betAmount)} on ${bet.asset.symbol}`, 'lose');
+        }
+        store.recordTradingBet({
+          symbol: bet.asset.symbol,
+          direction: bet.direction,
+          stake: bet.betAmount,
+          duration: bet.durationMinutes,
+          entryPrice: bet.entryPrice,
+          exitPrice: bet.currentPrice,
+          payout: bet.payoutPercentage,
+          win: won ? payout : 0,
+          won,
+        } as Omit<TradingBetRecord, 'id' | 'ts'>);
       });
-      return remaining;
-    });
+    }
   }, [addToast]);
 
   useEffect(() => {

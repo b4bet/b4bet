@@ -281,7 +281,7 @@ function NotifBell({ totalUnread, pendingDeposits, pendingWithdrawals, unreadSup
       {open && (
         <div className="absolute right-0 top-11 w-56 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-2 z-50">
           <p className="text-[11px] text-slate-400 px-3 pb-2 font-semibold uppercase tracking-wider">Notifications</p>
-          {pendingDeposits > 0 && <NotifRow icon={Banknote} label="Pending Deposits" count={pendingDeposits} accent="text-emerald-400" onClick={() => { onNavigate('finance'); setOpen(false); }} />}
+          {pendingDeposits > 0 && <NotifRow icon={Banknote} label="Pending Deposits" count={pendingDeposits} accent="text-emerald-400" onClick={() => { onNavigate('requests'); setOpen(false); }} />}
           {pendingWithdrawals > 0 && <NotifRow icon={TrendingDown} label="Pending Withdrawals" count={pendingWithdrawals} accent="text-red-400" onClick={() => { onNavigate('requests'); setOpen(false); }} />}
           {unreadSupport > 0 && <NotifRow icon={MessageSquare} label="Support Tickets" count={unreadSupport} accent="text-violet-400" onClick={() => { onNavigate('tickets'); setOpen(false); }} />}
           {totalUnread === 0 && <p className="text-xs text-slate-500 text-center py-3">All caught up!</p>}
@@ -332,8 +332,8 @@ export default function AdminView({ onNavigate, onOpenWallet }: { onNavigate: (r
   const finance = useFinance();
   const support = useSupport();
 
-  const pendingDeposits = finance.deposits.filter(d => d.status === 'processing').length;
-  const pendingWithdrawals = finance.withdrawals.filter(w => w.status === 'processing').length;
+  const pendingDeposits = finance.deposits.filter(d => d.status === 'pending' || d.status === 'processing').length;
+  const pendingWithdrawals = finance.withdrawals.filter(w => w.status === 'pending' || w.status === 'processing').length;
   const unreadSupport = support.filter(t => !t.adminRead).length;
   const totalUnread = pendingDeposits + pendingWithdrawals + unreadSupport;
 

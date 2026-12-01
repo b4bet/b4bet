@@ -206,6 +206,8 @@ class CrashEngine {
 
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private rafId: number = 0;
+  private pollingActive = false;
+  private started = false;
   private lastKnownRoundId: string = sessionStorage.getItem(SESSION_ROUND_KEY) ?? '';
   private lastKnownPhase: 'waiting' | 'flying' | 'crashed' | '' =
     (sessionStorage.getItem(SESSION_PHASE_KEY) as 'waiting' | 'flying' | 'crashed' | '') ?? '';
@@ -213,17 +215,43 @@ class CrashEngine {
   private didPlayCrash = false;
 
   start() {
-    if (this.pollTimer) return;
+    if (this.started) return;
+    this.started = true;
     void this.loadHistory();
     void this.poll();
-    this.pollTimer = setInterval(() => { void this.poll(); }, POLL_MS);
-    this.rafId = requestAnimationFrame(() => this.animate());
+  }
+
+  setPollingActive(active: boolean) {
+    if (this.pollingActive === active) return;
+    this.pollingActive = active;
+    if (active) {
+      void this.loadHistory();
+      void this.poll();
+      if (!this.pollTimer) {
+        this.pollTimer = setInterval(() => {
+          if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+            void this.poll();
+          }
+        }, POLL_MS);
+      }
+      if (!this.rafId) {
+        this.rafId = requestAnimationFrame(() => this.animate());
+      }
+    } else {
+      if (this.pollTimer) {
+        clearInterval(this.pollTimer);
+        this.pollTimer = null;
+      }
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+    }
   }
 
   stop() {
-    if (this.pollTimer) clearInterval(this.pollTimer);
-    this.pollTimer = null;
-    cancelAnimationFrame(this.rafId);
+    this.started = false;
+    this.setPollingActive(false);
   }
 
   private async loadHistory() {
@@ -331,9 +359,9 @@ class CrashEngine {
           this.settleBustedBets();
         } else {
           this.state.phase = 'busted';
-          if (r.crash_point) {
-            this.state.bustPoint = r.crash_point;
-            this.state.multiplier = r.crash_point;
+          if (r.crash_point != null) {
+            this.state.bustPoint = Number(r.crash_point);
+            this.state.multiplier = Number(r.crash_point);
           }
         }
       }
@@ -345,6 +373,10 @@ class CrashEngine {
   }
 
   private animate() {
+    if (!this.pollingActive) {
+      this.rafId = 0;
+      return;
+    }
     if (this.state.phase === 'flying') {
       const elapsed = Date.now() - this.state.startedAt;
 
@@ -385,9 +417,19 @@ class CrashEngine {
     }
   }
 
-  cashOut(id: 'A' | 'B') {
+  setAuto(id: 'A' | 'B', enabled: boolean, target: number) {
     const slot = this.state.bets[id];
-    if (!slot.placed || slot.cashedOut || this.state.phase !== 'flying') return;
+    slot.autoEnabled = enabled;
+    slot.autoCashAt = Number.isFinite(target) && target >= 1.01 ? target : 2.0;
+    this.broadcastBets();
+    this.publish();
+  }
+
+  cashOut(id: 'A' | 'B'): { ok: boolean; reason?: string } {
+    const slot = this.state.bets[id];
+    if (this.state.phase !== 'flying') return { ok: false, reason: 'Round is not flying' };
+    if (!slot.placed) return { ok: false, reason: 'No active bet' };
+    if (slot.cashedOut) return { ok: false, reason: 'Already cashed out' };
     const m = this.state.multiplier;
     slot.cashedOutAt = m;
     slot.cashedOut = true;
@@ -400,13 +442,24 @@ class CrashEngine {
     if (slot.dbId) {
       void settlePendingBet(slot.dbId, slot.win, m, m, this.state.bustPoint, 'won');
     }
+    return { ok: true };
   }
 
-  placeBet(id: 'A' | 'B', amount: number, autoCashAt: number | null, autoEnabled: boolean) {
-    if (this.state.phase !== 'countdown') return;
+  placeBet(
+    id: 'A' | 'B',
+    amount: number,
+    autoCashAt: number | null = null,
+    autoEnabled: boolean = false,
+  ): { ok: boolean; reason?: string } {
+    if (this.state.phase !== 'countdown') return { ok: false, reason: 'Betting window closed' };
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'Invalid bet amount' };
+    const limits = store.getGameLimits('crash');
+    if (amount < limits.min || amount > limits.max) {
+      return { ok: false, reason: `Stake must be between ${store.currency}${limits.min} and ${store.currency}${limits.max}` };
+    }
     const slot = this.state.bets[id];
-    if (slot.placed) return;
-    if (!store.deductBalance(amount)) return;
+    if (slot.placed) return { ok: false, reason: 'Bet already placed' };
+    if (!store.deductBalance(amount)) return { ok: false, reason: 'Insufficient balance' };
     slot.amount = amount;
     slot.placed = true;
     slot.autoCashAt = autoCashAt;
@@ -423,6 +476,7 @@ class CrashEngine {
         if (dbId) slot.dbId = dbId;
       });
     }
+    return { ok: true };
   }
 
   cancelBet(id: 'A' | 'B') {
