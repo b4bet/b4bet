@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import GameTopBar from '../components/GameTopBar';
+import { ChickenMascotSvg } from '../components/GameThemeVisuals';
+import chickenBg from '../assets/images/art_chicken_road_1796157648858.jpg';
 import { store } from '../lib/store';
 import {
   creditAndRecordGameBet,
@@ -9,7 +11,7 @@ import {
   validateAndDebitStake,
 } from '../lib/gameLedger';
 import { cms } from '../lib/cms';
-import { Flame, Footprints, HandCoins, Play } from 'lucide-react';
+import { Flame, Footprints, HandCoins, Play, CheckCircle2 } from 'lucide-react';
 
 interface Props {
   variant?: 1 | 2;
@@ -54,7 +56,7 @@ export default function ChickenRoadView({ variant = 2, onBack }: Props) {
   const [stake, setStake] = useState(50);
   const [diff, setDiff] = useState<Difficulty>('easy');
   const [active, setActive] = useState(false);
-  const [step, setStep] = useState(0); // 0 = start curb, 1..10 = lanes
+  const [step, setStep] = useState(0);
   const [bustedAt, setBustedAt] = useState<number | null>(null);
   const [history, setHistory] = useState<ChickenHistory[]>(() =>
     getLocalGameHistory<ChickenHistory>(`chicken_${variant}`),
@@ -62,7 +64,6 @@ export default function ChickenRoadView({ variant = 2, onBack }: Props) {
 
   const cfg = DIFF_CONFIG[diff];
   const currentMult = step > 0 ? cfg.mults[step - 1] : 1.0;
-
   const lanes = useMemo(() => cfg.mults, [cfg.mults]);
 
   const startRun = () => {
@@ -161,23 +162,29 @@ export default function ChickenRoadView({ variant = 2, onBack }: Props) {
       />
 
       <div className="max-w-xl mx-auto px-3 pt-3 space-y-3">
-        {/* Track Lanes Arena */}
-        <div className={`rounded-3xl border p-3.5 space-y-3 shadow-xl ${
-          isRoad2
-            ? 'bg-gradient-to-b from-emerald-950 to-zinc-950 border-lime-500/30'
-            : 'bg-gradient-to-b from-fuchsia-950 to-zinc-950 border-pink-500/30'
+        {/* Track Lanes Arena with real backdrop */}
+        <div className={`relative rounded-3xl border p-3.5 space-y-3 shadow-xl overflow-hidden ${
+          isRoad2 ? 'bg-emerald-950 border-lime-500/35' : 'bg-fuchsia-950 border-pink-500/35'
         }`}>
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-white/80">
-              Lane {step}/{lanes.length}
-            </span>
-            <span className="font-display font-black text-lg text-amber-300 tabular-nums">
+          <img
+            src={chickenBg}
+            alt=""
+            referrerPolicy="no-referrer"
+            className={`absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none ${
+              isRoad2 ? '' : 'hue-rotate-[215deg]'
+            }`}
+          />
+
+          <div className="relative z-10 flex items-center justify-between text-xs bg-black/45 px-3 py-2 rounded-xl border border-white/10">
+            <span className="font-bold text-white/90">Lane {step}/{lanes.length}</span>
+            <span className={`font-display font-black text-lg tabular-nums ${
+              bustedAt ? 'text-rose-400' : 'text-amber-300'
+            }`}>
               {bustedAt ? 'BUSTED!' : `${currentMult.toFixed(2)}x`}
             </span>
           </div>
 
-          {/* 5 visible sliding lanes */}
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="relative z-10 grid grid-cols-5 gap-1.5">
             {lanes.map((m, idx) => {
               const laneNum = idx + 1;
               const passed = step >= laneNum && bustedAt !== laneNum;
@@ -188,27 +195,29 @@ export default function ChickenRoadView({ variant = 2, onBack }: Props) {
                   key={laneNum}
                   className={`relative rounded-xl border py-2.5 px-1 flex flex-col items-center justify-center gap-1 transition-all ${
                     isBustHere
-                      ? 'bg-rose-600/30 border-rose-400'
+                      ? 'bg-rose-600/40 border-rose-400'
                       : isChickenHere
                       ? 'bg-amber-400/25 border-amber-300 scale-105 shadow-md'
                       : passed
-                      ? 'bg-emerald-500/20 border-emerald-400/50'
-                      : 'bg-black/35 border-white/10'
+                      ? 'bg-emerald-500/25 border-emerald-400/60'
+                      : 'bg-zinc-900/80 border-dashed border-white/20'
                   }`}
                 >
-                  <div className="text-lg leading-none">
+                  <div className="h-10 flex items-center justify-center">
                     {isBustHere ? (
-                      <Flame className="w-5 h-5 text-rose-400 animate-bounce" />
+                      <Flame className="w-7 h-7 text-rose-400 animate-bounce" />
                     ) : isChickenHere ? (
-                      <span role="img" aria-label="chicken">🐔</span>
+                      <ChickenMascotSvg />
                     ) : passed ? (
-                      <span className="text-emerald-400 text-xs font-black">✓</span>
+                      <CheckCircle2 className="w-6 h-6 text-emerald-400" />
                     ) : (
-                      <span className="text-white/25 text-xs">L{laneNum}</span>
+                      <div className="w-8 h-8 rounded-full bg-gradient-to-b from-amber-300 to-orange-500 border border-amber-100 grid place-items-center shadow">
+                        <span className="text-[9px] font-black text-zinc-950">L{laneNum}</span>
+                      </div>
                     )}
                   </div>
                   <span className={`text-[10px] font-black tabular-nums ${
-                    isBustHere ? 'text-rose-300' : passed ? 'text-amber-300' : 'text-white/70'
+                    isBustHere ? 'text-rose-300' : passed ? 'text-amber-300' : 'text-white/80'
                   }`}>
                     {m.toFixed(2)}x
                   </span>
@@ -219,7 +228,7 @@ export default function ChickenRoadView({ variant = 2, onBack }: Props) {
         </div>
 
         {/* Action & Stake Controls */}
-        <div className="rounded-2xl bg-black/40 border border-white/10 p-3 space-y-3">
+        <div className="rounded-2xl bg-black/45 border border-white/10 p-3 space-y-3">
           {!active && (
             <>
               <div className="grid grid-cols-4 gap-1.5">

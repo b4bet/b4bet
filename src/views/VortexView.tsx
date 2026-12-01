@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import GameTopBar from '../components/GameTopBar';
+import vortexBg from '../assets/images/art_vortex_spiral_1796157649778.jpg';
 import { store } from '../lib/store';
 import {
   creditAndRecordGameBet,
@@ -87,7 +88,6 @@ export default function VortexView({ onBack }: Props) {
         nextE = Math.min(4, nextE + 1);
         playGameTone('win');
       } else if (outcome === 'vortex') {
-        // Vortex drains 1 step from highest ring, or busts if all 0
         if (nextF === 0 && nextW === 0 && nextE === 0) {
           playGameTone('bust');
           setActive(false);
@@ -123,7 +123,6 @@ export default function VortexView({ onBack }: Props) {
       setEarthStep(nextE);
       setSpinning(false);
 
-      // Auto-complete jackpot if all 3 rings maxed
       if (nextF === 6 && nextW === 5 && nextE === 4) {
         const jackpotMult = FIRE_MULTS[6] + WATER_MULTS[5] + EARTH_MULTS[4];
         const payout = Math.round(stake * jackpotMult * 100) / 100;
@@ -220,8 +219,14 @@ export default function VortexView({ onBack }: Props) {
 
       <div className="max-w-xl mx-auto px-3 pt-3 space-y-3">
         {/* Concentric Elemental Vortex Stage */}
-        <div className="rounded-3xl bg-gradient-to-b from-[#1a1033] via-[#120b24] to-[#0a0714] border border-purple-500/30 p-4 flex flex-col items-center space-y-3 shadow-xl">
-          <div className="relative w-[220px] h-[220px] flex items-center justify-center">
+        <div className="relative rounded-3xl bg-gradient-to-b from-[#1a1033] via-[#120b24] to-[#0a0714] border border-purple-500/35 p-4 flex flex-col items-center space-y-3 shadow-xl overflow-hidden">
+          <img
+            src={vortexBg}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+          />
+          <div className="relative z-10 w-[220px] h-[220px] flex items-center justify-center">
             <svg viewBox="0 0 220 220" className={`w-full h-full ${spinning ? 'animate-spin' : ''}`}>
               {renderRingArc(92, earthStep, 4, '#22c55e')}
               {renderRingArc(68, waterStep, 5, '#38bdf8')}

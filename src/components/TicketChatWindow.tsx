@@ -13,6 +13,7 @@ export default function TicketChatWindow({ ticketId, staffId, onClose }: Props) 
   const tickets = useTickets();
   const ticket = tickets.find((t) => t.id === ticketId) ?? null;
   const [minimized, setMinimized] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [body, setBody] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -28,10 +29,9 @@ export default function TicketChatWindow({ ticketId, staffId, onClose }: Props) 
   };
 
   const endTicket = () => {
-    if (confirm('End and delete this ticket permanently?')) {
-      cms.closeTicket(ticketId);
-      onClose();
-    }
+    cms.closeTicket(ticketId);
+    setConfirmEnd(false);
+    onClose();
   };
 
   if (minimized) {
@@ -61,13 +61,27 @@ export default function TicketChatWindow({ ticketId, staffId, onClose }: Props) 
         <button onClick={() => setMinimized(true)} title="Minimize" className="w-7 h-7 grid place-items-center rounded hover:bg-slatepanel-800 text-slate-400">
           <Minus className="w-3.5 h-3.5" />
         </button>
-        <button onClick={endTicket} title="End ticket" className="w-7 h-7 grid place-items-center rounded hover:bg-slatepanel-800 text-coral-400">
+        <button onClick={() => setConfirmEnd((v) => !v)} title="End ticket" className="w-7 h-7 grid place-items-center rounded hover:bg-slatepanel-800 text-coral-400">
           <Trash2 className="w-3.5 h-3.5" />
         </button>
         <button onClick={onClose} title="Close window" className="w-7 h-7 grid place-items-center rounded hover:bg-slatepanel-800 text-slate-400">
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      {confirmEnd && (
+        <div className="flex items-center justify-between gap-2 px-3 py-2 bg-rose-950/70 border-b border-rose-500/30 text-xs">
+          <span className="text-rose-200 font-medium">Close this ticket?</span>
+          <div className="flex items-center gap-1.5">
+            <button onClick={endTicket} className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold text-[11px]">
+              Close
+            </button>
+            <button onClick={() => setConfirmEnd(false)} className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Messages */}
       <div className="flex-1 h-60 overflow-y-auto scrollbar-thin px-3 py-2 space-y-2">

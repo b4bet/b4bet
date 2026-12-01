@@ -230,15 +230,23 @@ function mapTicket(row: Record<string, unknown>): SupportTicket {
         ts: new Date(row.created_at as string).getTime(),
       }];
   const lastUserMsg = [...messages].reverse().find(m => m.role === 'user');
+  const rawStatus = String(row.status ?? '').toLowerCase();
+  const assignedStaffId = (row.assigned_staff_id as string | null) ?? null;
+  const status: TicketStatus =
+    rawStatus === 'closed' || rawStatus === 'rejected' || rawStatus === 'resolved'
+      ? 'closed'
+      : (rawStatus === 'assigned' || rawStatus === 'in_progress' || Boolean(assignedStaffId))
+        ? 'assigned'
+        : 'unassigned';
   return {
     id: row.id as string,
     accountId: (row.account_id as string) || (row.user_id as string) || '',
-    status: (row.status as string) === 'closed' ? 'closed' : (row.assigned_staff_id ? 'assigned' : 'unassigned'),
-    assignedStaffId: (row.assigned_staff_id as string | null) ?? null,
+    status,
+    assignedStaffId,
     messages,
     createdTs: new Date(row.created_at as string).getTime(),
     lastUserMsgTs: lastUserMsg ? lastUserMsg.ts : new Date(row.created_at as string).getTime(),
-    acknowledged: (row.status as string) !== 'open',
+    acknowledged: rawStatus !== 'open' && status !== 'unassigned',
   };
 }
 
@@ -306,6 +314,7 @@ class Cms {
   autoGateways: AutoGateway[] = [];
   manualMethods: ManualMethod[] = [];
   tickets: SupportTicket[] = [];
+  private ticketOverrides = new Map<string, { status: TicketStatus; assignedStaffId: string | null; acknowledged: boolean }>();
   referrals: Referral[] = [];
   affiliates: AffiliateApplication[] = [];
   dynamicPages: DynamicPage[] = [];
@@ -447,9 +456,43 @@ class Cms {
 
   async syncTicketsFromSupabase() {
     try {
+      let rows: Array<Record<string, unknown>> | null = null;
       const { data, error } = await supabase.rpc('admin_get_support_tickets');
-      if (error) { console.warn('[cms] syncTickets error:', error.message); return; }
-      if (data && Array.isArray(data)) { this.tickets = (data as Array<Record<string, unknown>>).map(mapTicket); this.emitTickets(); }
+      if (!error && Array.isArray(data)) {
+        rows = data as Array<Record<string, unknown>>;
+      } else {
+        const { data: data2, error: err2 } = await supabase.rpc('admin_get_tickets');
+        if (!err2 && Array.isArray(data2)) {
+          rows = data2 as Array<Record<string, unknown>>;
+        } else {
+          const { data: data3, error: err3 } = await supabase
+            .from('support_tickets')
+            .select('*')
+            .order('created_at', { ascending: false });
+          if (err3) {
+            console.warn('[cms] syncTickets error:', error?.message ?? err3.message);
+            return;
+          }
+          rows = (data3 as Array<Record<string, unknown>>) ?? [];
+        }
+      }
+      if (rows) {
+        const prevMap = new Map(this.tickets.map(t => [t.id, t]));
+        this.tickets = rows.map(r => {
+          const mapped = mapTicket(r);
+          const ov = this.ticketOverrides.get(mapped.id);
+          if (ov) {
+            if (mapped.status === ov.status) {
+              this.ticketOverrides.delete(mapped.id);
+            } else if (mapped.status === 'unassigned') {
+              return { ...mapped, status: ov.status, assignedStaffId: ov.assignedStaffId, acknowledged: ov.acknowledged };
+            }
+          }
+          const prev = prevMap.get(mapped.id);
+          return prev?.acknowledged ? { ...mapped, acknowledged: true } : mapped;
+        });
+        this.emitTickets();
+      }
     } catch (e) { console.warn('[cms] syncTickets failed:', e); }
   }
 
@@ -837,29 +880,88 @@ class Cms {
   getTicket(id: string): SupportTicket | undefined { return this.tickets.find(t => t.id === id); }
 
   assignTicket(id: string, staffId: string) {
-    this.tickets = this.tickets.map(t => t.id === id ? { ...t, status: 'assigned' as TicketStatus, assignedStaffId: staffId } : t); this.emitTickets();
-    rpc(supabase.rpc('admin_assign_ticket', { p_ticket_id: id, p_staff_id: staffId }))
-      .then(() => { void this.syncTicketsFromSupabase(); }).catch(() => {});
+    this.ticketOverrides.set(id, { status: 'assigned', assignedStaffId: staffId, acknowledged: true });
+    this.tickets = this.tickets.map(t => t.id === id ? { ...t, status: 'assigned' as TicketStatus, assignedStaffId: staffId, acknowledged: true } : t);
+    this.emitTickets();
+    void (async () => {
+      try {
+        const { error } = await rpc(supabase.rpc('admin_assign_ticket', { p_ticket_id: id, p_staff_id: staffId }));
+        if (error) {
+          await rpc(supabase.rpc('admin_update_ticket_status', { p_ticket_id: id, p_status: 'assigned' })).catch(() => {});
+          const { error: upErr } = await rpc(supabase.from('support_tickets').update({ status: 'assigned', assigned_staff_id: staffId }).eq('id', id));
+          if (upErr) {
+            await rpc(supabase.from('support_tickets').update({ status: 'assigned' }).eq('id', id)).catch(() => {});
+          }
+        }
+        await this.syncTicketsFromSupabase();
+      } catch {
+        // local override already updated
+      }
+    })();
   }
 
   closeTicket(id: string) {
-    this.tickets = this.tickets.map(t => t.id === id ? { ...t, status: 'closed' as TicketStatus } : t); this.emitTickets();
-    rpc(supabase.rpc('admin_close_ticket', { p_ticket_id: id }))
-      .then(() => { void this.syncTicketsFromSupabase(); }).catch(() => {});
+    this.ticketOverrides.set(id, { status: 'closed', assignedStaffId: null, acknowledged: true });
+    this.tickets = this.tickets.map(t => t.id === id ? { ...t, status: 'closed' as TicketStatus, acknowledged: true } : t);
+    this.emitTickets();
+    void (async () => {
+      try {
+        const { error } = await rpc(supabase.rpc('admin_close_ticket', { p_ticket_id: id }));
+        if (error) {
+          await rpc(supabase.rpc('admin_update_ticket_status', { p_ticket_id: id, p_status: 'closed' })).catch(() => {});
+          await rpc(supabase.from('support_tickets').update({ status: 'closed' }).eq('id', id)).catch(() => {});
+        }
+        await this.syncTicketsFromSupabase();
+      } catch {
+        // local override already updated
+      }
+    })();
   }
 
   acknowledgeTicket(id: string) {
     this.tickets = this.tickets.map(t => t.id === id ? { ...t, acknowledged: true } : t); this.emitTickets();
   }
 
-  replyToTicket(id: string, body: string, staffId: string, attachments?: TicketAttachment[]) {
-    const msg: TicketMessage = { id: Math.random().toString(36).slice(2), role: 'agent', agentId: staffId, body, ts: Date.now(), attachments };
+  addTicketMessage(
+    id: string,
+    body: string,
+    role: 'user' | 'agent',
+    staffIdOrAttachments?: string | TicketAttachment[],
+    maybeAttachments?: TicketAttachment[],
+  ) {
+    const agentId = typeof staffIdOrAttachments === 'string' ? staffIdOrAttachments : undefined;
+    const attachments = Array.isArray(staffIdOrAttachments) ? staffIdOrAttachments : maybeAttachments;
+    const msg: TicketMessage = {
+      id: Math.random().toString(36).slice(2),
+      role,
+      agentId,
+      body,
+      ts: Date.now(),
+      attachments,
+    };
     this.tickets = this.tickets.map(t => {
       if (t.id !== id) return t;
-      return { ...t, messages: [...t.messages, msg] };
-    }); this.emitTickets();
-    rpc(supabase.rpc('admin_reply_ticket', { p_ticket_id: id, p_staff_id: staffId, p_body: body }))
-      .then(() => { void this.syncTicketsFromSupabase(); }).catch(() => {});
+      return {
+        ...t,
+        messages: [...t.messages, msg],
+        lastUserMsgTs: role === 'user' ? Date.now() : t.lastUserMsgTs,
+      };
+    });
+    this.emitTickets();
+    if (role === 'agent' && agentId) {
+      rpc(supabase.rpc('admin_reply_ticket', { p_ticket_id: id, p_staff_id: agentId, p_body: body }))
+        .then(() => { void this.syncTicketsFromSupabase(); }).catch(() => {});
+    } else if (role === 'user') {
+      const target = this.tickets.find(t => t.id === id);
+      if (target) {
+        rpc(supabase.rpc('user_post_ticket_message', { p_account_id: target.accountId, p_body: body }))
+          .then(() => { void this.syncTicketsFromSupabase(); }).catch(() => {});
+      }
+    }
+  }
+
+  replyToTicket(id: string, body: string, staffId: string, attachments?: TicketAttachment[]) {
+    this.addTicketMessage(id, body, 'agent', staffId, attachments);
   }
 
   getOrCreateDM(fromId: string, toId: string): StaffDM[] {

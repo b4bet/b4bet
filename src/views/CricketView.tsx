@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import GameTopBar from '../components/GameTopBar';
+import { CricketPitchSvg } from '../components/GameThemeVisuals';
 import { store } from '../lib/store';
 import {
   creditAndRecordGameBet,
@@ -153,18 +154,16 @@ export default function CricketView({ onBack }: Props) {
           ))}
         </div>
 
-        {/* Stadium Pitch Stage */}
-        <div className="relative rounded-3xl bg-gradient-to-b from-sky-950 via-emerald-900 to-green-950 border border-emerald-500/30 p-5 text-center space-y-3 overflow-hidden shadow-xl">
-          <div className="mx-auto w-24 h-24 rounded-full bg-black/30 border border-emerald-400/30 flex items-center justify-center">
-            <span className="text-4xl">{phase === 'out' ? '💥' : '🏏'}</span>
-          </div>
-          <div>
-            <p className={`font-display font-black text-5xl tabular-nums ${
+        {/* Stadium Floodlit Pitch Stage */}
+        <div className="relative rounded-3xl overflow-hidden border border-emerald-500/35 bg-[#061812] shadow-xl">
+          <CricketPitchSvg phase={phase} mult={mult} />
+          <div className="px-4 pb-4 -mt-2 text-center">
+            <p className={`font-display font-black text-4xl tabular-nums ${
               phase === 'out' ? 'text-rose-400' : 'text-amber-300'
             }`}>
               {mult.toFixed(2)}x
             </p>
-            <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-200/80 mt-1">
+            <p className="text-[11px] font-extrabold uppercase tracking-widest text-emerald-200/80">
               {zoneLabel}
             </p>
           </div>

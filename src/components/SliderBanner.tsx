@@ -1,6 +1,9 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { ArrowRight, Sparkles, Trophy, Gift } from 'lucide-react';
 import { useBanners } from '../lib/cmsHooks';
+import welcomeBannerImg from '../assets/images/club_welcome_banner_1796157648594.jpg';
+import rocketArtImg from '../assets/images/art_gorush_rocket_1796157651868.jpg';
+import vortexArtImg from '../assets/images/art_vortex_spiral_1796157649778.jpg';
 
 const promoSlides = [
   {
@@ -9,8 +12,7 @@ const promoSlides = [
     subtitle: '+ Extra First Deposit & Piggy Bonus',
     cta: 'Claim Bonus',
     icon: Gift,
-    bg: 'from-amber-500 via-orange-600 to-rose-700',
-    badgeBg: 'bg-zinc-950/35 text-amber-200',
+    image: welcomeBannerImg,
   },
   {
     tag: 'HOT MULTIPLIERS',
@@ -18,17 +20,15 @@ const promoSlides = [
     subtitle: 'Ride the sky curve up to 200x live payouts',
     cta: 'Play Aviator',
     icon: Trophy,
-    bg: 'from-rose-600 via-orange-600 to-amber-600',
-    badgeBg: 'bg-zinc-950/35 text-white',
+    image: rocketArtImg,
   },
   {
-    tag: 'DAILY SPIN & TREASURE',
-    title: 'CHICKEN ROAD & VORTEX',
+    tag: 'DAILY SPIN & VORTEX',
+    title: 'SPIN & WIN REWARDS',
     subtitle: 'Spin the Fortune Wheel & unlock instant prizes',
     cta: 'Spin Now',
     icon: Sparkles,
-    bg: 'from-orange-500 via-amber-600 to-yellow-600',
-    badgeBg: 'bg-zinc-950/35 text-amber-100',
+    image: vortexArtImg,
   },
 ];
 
@@ -72,7 +72,7 @@ export default function SliderBanner({ onCta }: { onCta: (i: number) => void }) 
   return (
     <div className="space-y-2">
       <div
-        className="relative w-full overflow-hidden rounded-2xl border border-amber-400/25 select-none bg-[#18100a] shadow-lg"
+        className="relative w-full overflow-hidden rounded-2xl border border-amber-400/35 select-none bg-[#18100a] shadow-xl"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -93,6 +93,7 @@ export default function SliderBanner({ onCta }: { onCta: (i: number) => void }) 
                   <img
                     src={b.imageUrl || b.imageDataUrl}
                     alt="Promo Banner"
+                    referrerPolicy="no-referrer"
                     style={{ display: 'block', width: '100%', height: 'auto' }}
                   />
                 </a>
@@ -103,29 +104,31 @@ export default function SliderBanner({ onCta }: { onCta: (i: number) => void }) 
                   <div
                     key={i}
                     style={{ minWidth: '100%', maxWidth: '100%' }}
-                    className={`relative flex-shrink-0 aspect-[2.15/1] sm:aspect-[3/1] bg-gradient-to-br ${s.bg} overflow-hidden`}
+                    className="relative flex-shrink-0 aspect-[2.1/1] sm:aspect-[3/1] overflow-hidden bg-[#1b0e06]"
                   >
-                    {/* Subtle decorative coin rings */}
-                    <div className="absolute -right-8 -top-8 w-40 h-40 rounded-full bg-white/15 blur-xl" />
-                    <div className="absolute right-4 bottom-2 w-24 h-24 rounded-full border-4 border-amber-200/25 flex items-center justify-center opacity-80">
-                      <Icon className="w-10 h-10 text-amber-100/90" />
-                    </div>
+                    <img
+                      src={s.image}
+                      alt={s.title}
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover object-center"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#160b04]/95 via-[#1c0d05]/70 to-transparent" />
 
-                    <div className="relative z-10 flex flex-col justify-center h-full px-5 py-3 max-w-[78%]">
-                      <div className={`inline-flex items-center gap-1.5 self-start px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider mb-1 ${s.badgeBg}`}>
+                    <div className="relative z-10 flex flex-col justify-center h-full px-4 sm:px-6 py-3 max-w-[75%]">
+                      <div className="inline-flex items-center gap-1.5 self-start px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider mb-1 bg-amber-500/25 border border-amber-400/35 text-amber-300">
                         <Icon className="w-3 h-3" />
                         <span>{s.tag}</span>
                       </div>
                       <h3 className="font-display text-white font-black text-xl sm:text-2xl leading-tight drop-shadow">
                         {s.title}
                       </h3>
-                      <p className="text-amber-50/90 text-xs sm:text-sm font-medium mt-0.5 line-clamp-2">
+                      <p className="text-amber-100/90 text-xs sm:text-sm font-semibold mt-0.5 line-clamp-2 drop-shadow">
                         {s.subtitle}
                       </p>
                       <button
                         type="button"
                         onClick={() => onCta(i)}
-                        className="mt-2.5 self-start inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-zinc-950 text-amber-300 font-extrabold text-xs hover:bg-zinc-900 active:scale-95 transition-all shadow-md"
+                        className="mt-2.5 self-start inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-zinc-950 font-black text-xs active:scale-95 transition-transform shadow-md"
                       >
                         <span>{s.cta}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -137,7 +140,6 @@ export default function SliderBanner({ onCta }: { onCta: (i: number) => void }) 
         </div>
       </div>
 
-      {/* Pagination dots */}
       {count > 1 && (
         <div className="flex items-center justify-center gap-1.5">
           {Array.from({ length: count }, (_, i) => (

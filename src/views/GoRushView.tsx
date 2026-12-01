@@ -92,11 +92,35 @@ export default function GoRushView({ onBack }: Props) {
     ctx.lineWidth = 4;
     ctx.stroke();
 
-    // Rocket dot/glow
+    // Rocket exhaust & fuselage sprite
+    ctx.save();
+    ctx.translate(rx, ry);
+    ctx.rotate(-Math.PI / 5);
+    if (phase !== 'crashed') {
+      ctx.beginPath();
+      ctx.moveTo(-14, 0);
+      ctx.lineTo(-28, -5);
+      ctx.lineTo(-28, 5);
+      ctx.closePath();
+      ctx.fillStyle = '#fb923c';
+      ctx.fill();
+    }
     ctx.beginPath();
-    ctx.arc(rx, ry, 8, 0, Math.PI * 2);
-    ctx.fillStyle = phase === 'crashed' ? '#f43f5e' : '#fb923c';
+    ctx.ellipse(0, 0, 14, 6.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = phase === 'crashed' ? '#f43f5e' : '#f8fafc';
     ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(8, -5.5);
+    ctx.lineTo(18, 0);
+    ctx.lineTo(8, 5.5);
+    ctx.closePath();
+    ctx.fillStyle = '#e11d48';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(2, 0, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fill();
+    ctx.restore();
   }, [mult, phase]);
 
   const finishRound = (cashAt: number | null, bustAt: number) => {

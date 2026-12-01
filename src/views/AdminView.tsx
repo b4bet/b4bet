@@ -41,8 +41,6 @@ import RedeemCodesTab from './admin/RedeemCodesTab';
 import SignupBonusTab from './admin/SignupBonusTab';
 import BannerLogoTab from './admin/BannerLogoTab';
 import CrmTab from './admin/CrmTab';
-import TicketAlertOverlay from '../components/TicketAlertOverlay';
-import AdminSupportNotification from '../components/AdminSupportNotification';
 import AffiliatesTab from './admin/AffiliatesTab';
 import TopRankingsTab from './admin/TopRankingsTab';
 import SocialLinksTab from './admin/SocialLinksTab';
@@ -463,7 +461,6 @@ export default function AdminView({ onNavigate, onOpenWallet }: { onNavigate: (r
   return (
     <div className="min-h-screen bg-slate-950 text-white flex">
       <FloatingToasts toasts={floatToasts} onDismiss={dismissToast} />
-      <TicketAlertOverlay onNavigate={(tab) => { setActiveTab(tab as Tab); }} />
 
       {sidebarOpen && (
         <div className="fixed inset-0 bg-black/60 z-40 md:hidden" onClick={() => setSidebarOpen(false)} />
@@ -550,8 +547,6 @@ export default function AdminView({ onNavigate, onOpenWallet }: { onNavigate: (r
           </TabErrorBoundary>
         </main>
       </div>
-
-      {staffSessionId && <AdminSupportNotification />}
     </div>
   );
 }

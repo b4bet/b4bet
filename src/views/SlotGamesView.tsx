@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import GameTopBar from '../components/GameTopBar';
+import { SlotSymbolArt } from '../components/GameThemeVisuals';
+import fortuneGemsArt from '../assets/images/art_fortune_gems_1796157649844.jpg';
 import { store } from '../lib/store';
 import {
   creditAndRecordGameBet,
@@ -81,17 +83,17 @@ const SLOT_META: Record<
 };
 
 const GEM_SYMBOLS = [
-  { id: 'WILD', label: '👑', name: 'Garuda Wild', pay: 5 },
-  { id: 'RUBY', label: '♦️', name: 'Ruby', pay: 3 },
-  { id: 'SAPP', label: '🔷', name: 'Sapphire', pay: 2.2 },
-  { id: 'EMER', label: '💚', name: 'Emerald', pay: 1.8 },
-  { id: 'A', label: '🅰️', name: 'Ace', pay: 1.2 },
-  { id: 'K', label: '🅺', name: 'King', pay: 0.9 },
+  { id: 'WILD', pay: 5 },
+  { id: 'RUBY', pay: 3 },
+  { id: 'SAPP', pay: 2.2 },
+  { id: 'EMER', pay: 1.8 },
+  { id: 'A', pay: 1.2 },
+  { id: 'K', pay: 0.9 },
 ];
 
-const CARD_SYMBOLS = ['♠️', '♥️', '♦️', '♣️', 'J', 'Q', 'K', 'A', '🃏'];
+const CARD_SYMBOLS = ['SPADE', 'HEART', 'DIAMOND', 'CLUB', 'J', 'Q', 'K', 'A', 'JOKER'];
 const MONEY_DIGITS = ['-', '-', '0', '1', '5', '10', '00'];
-const GARUDA_SYMBOLS = ['🦅', '👑', '🪙', '💎', '🏺', 'A', 'K'];
+const GARUDA_SYMBOLS = ['GARUDA', 'WILD', 'COIN', 'RUBY', 'SAPP', 'A', 'K'];
 
 function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -108,8 +110,7 @@ export default function SlotGamesView({ gameId, onBack }: Props) {
     getLocalGameHistory<SlotSpinHistory>(`slot_${gameId}`),
   );
 
-  // Grid state depending on game mode
-  const [gemGrid, setGemGrid] = useState<string[]>(() => Array.from({ length: 9 }, () => pickRandom(GEM_SYMBOLS).label));
+  const [gemGrid, setGemGrid] = useState<string[]>(() => Array.from({ length: 9 }, () => pickRandom(GEM_SYMBOLS).id));
   const [fourthReel, setFourthReel] = useState<string>('2x');
   const [moneyReels, setMoneyReels] = useState<string[]>(['1', '0', '5']);
   const [cardGrid, setCardGrid] = useState<string[]>(() => Array.from({ length: 20 }, () => pickRandom(CARD_SYMBOLS)));
@@ -131,7 +132,7 @@ export default function SlotGamesView({ gameId, onBack }: Props) {
       let note = 'No payline match';
 
       if (gameId === 'fortunegems' || gameId === 'fortunegems2' || gameId === 'fortunegems3') {
-        const nextGrid = Array.from({ length: 9 }, () => pickRandom(GEM_SYMBOLS).label);
+        const nextGrid = Array.from({ length: 9 }, () => pickRandom(GEM_SYMBOLS).id);
         const multPool = extraBet
           ? ['2x', '3x', '5x', '10x', gameId === 'fortunegems2' ? 'WHEEL' : '15x']
           : ['1x', '1x', '2x', '3x', '5x', gameId === 'fortunegems3' ? 'SPLIT' : '10x'];
@@ -140,17 +141,17 @@ export default function SlotGamesView({ gameId, onBack }: Props) {
         setFourthReel(fourth);
 
         const lines = [
-          [0, 1, 2], [3, 4, 5], [6, 7, 8], // rows
-          [0, 4, 8], [2, 4, 6], // diagonals
+          [0, 1, 2], [3, 4, 5], [6, 7, 8],
+          [0, 4, 8], [2, 4, 6],
         ];
         let baseSum = 0;
         for (const [a, b, c] of lines) {
           const sA = nextGrid[a];
           const sB = nextGrid[b];
           const sC = nextGrid[c];
-          const nonWild = [sA, sB, sC].filter((s) => s !== '👑');
+          const nonWild = [sA, sB, sC].filter((s) => s !== 'WILD');
           if (nonWild.length === 0 || nonWild.every((s) => s === nonWild[0])) {
-            const sym = GEM_SYMBOLS.find((g) => g.label === (nonWild[0] ?? '👑'));
+            const sym = GEM_SYMBOLS.find((g) => g.id === (nonWild[0] ?? 'WILD'));
             baseSum += sym?.pay ?? 1.5;
           }
         }
@@ -188,13 +189,12 @@ export default function SlotGamesView({ gameId, onBack }: Props) {
         const nextCards = Array.from({ length: 20 }, () => pickRandom(CARD_SYMBOLS));
         setCardGrid(nextCards);
 
-        // Count consecutive column matches from col 0
         let matches = 0;
         for (let r = 0; r < 4; r++) {
           const sym = nextCards[r * 5];
           const c1 = nextCards[r * 5 + 1];
           const c2 = nextCards[r * 5 + 2];
-          if ((sym === c1 || c1 === '🃏') && (sym === c2 || c2 === '🃏')) {
+          if ((sym === c1 || c1 === 'JOKER') && (sym === c2 || c2 === 'JOKER')) {
             matches += 1;
           }
         }
@@ -205,7 +205,6 @@ export default function SlotGamesView({ gameId, onBack }: Props) {
           note = `${matches} Cascade(s) · ${combo}x Combo`;
         }
       } else {
-        // Fortune Garuda 500
         const nextGaruda = Array.from({ length: 15 }, () => pickRandom(GARUDA_SYMBOLS));
         const nudgePool = ['1x', '2x', '5x', '10x', '50x', '500x'];
         const boost = Math.random() < 0.04 ? '500x' : pickRandom(nudgePool.slice(0, 4));
@@ -217,8 +216,8 @@ export default function SlotGamesView({ gameId, onBack }: Props) {
           const a = nextGaruda[r * 5];
           const b = nextGaruda[r * 5 + 1];
           const c = nextGaruda[r * 5 + 2];
-          if ((a === b || b === '👑') && (a === c || c === '👑')) {
-            lines += a === '🦅' ? 4 : 1.5;
+          if ((a === b || b === 'WILD') && (a === c || c === 'WILD')) {
+            lines += a === 'GARUDA' ? 4 : 1.5;
           }
         }
         if (lines > 0) {
@@ -267,6 +266,8 @@ export default function SlotGamesView({ gameId, onBack }: Props) {
     }, 520);
   };
 
+  const isGemTheme = gameId.startsWith('fortunegems') || gameId === 'fortunegaruda';
+
   return (
     <div className={`min-h-screen pb-24 ${meta.bg}`}>
       <GameTopBar
@@ -278,72 +279,92 @@ export default function SlotGamesView({ gameId, onBack }: Props) {
       />
 
       <div className="max-w-xl mx-auto px-3 pt-3 space-y-3">
-        {/* Slot Machine Cabinet */}
-        <div className="rounded-3xl bg-black/45 border border-amber-400/35 p-3.5 space-y-3 shadow-2xl">
-          {/* Status Banner */}
-          <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-400/25">
+        {/* Slot Machine Ornate Cabinet */}
+        <div className="relative rounded-3xl bg-[#110a1a] border-2 border-amber-400/50 p-3.5 space-y-3 shadow-[0_12px_36px_rgba(0,0,0,0.65)] overflow-hidden">
+          {isGemTheme && (
+            <img
+              src={fortuneGemsArt}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover opacity-15 pointer-events-none"
+            />
+          )}
+
+          {/* Header Crest */}
+          <div className="relative z-10 flex items-center justify-between px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500/20 via-amber-400/10 to-amber-500/20 border border-amber-400/35">
             <span className="text-xs font-extrabold text-amber-200 truncate">{comboNote}</span>
             <span className={`font-display font-black text-sm tabular-nums ${
-              lastWin && lastWin > 0 ? 'text-emerald-400' : 'text-amber-400'
+              lastWin && lastWin > 0 ? 'text-emerald-400' : 'text-amber-300'
             }`}>
-              {lastWin && lastWin > 0 ? `+${store.currency}${lastWin.toLocaleString('en-IN')}` : `4th: ${fourthReel}`}
+              {lastWin && lastWin > 0 ? `+${store.currency}${lastWin.toLocaleString('en-IN')}` : `BONUS: ${fourthReel}`}
             </span>
           </div>
 
-          {/* Reels Display */}
+          {/* Fortune Gems 1/2/3 */}
           {(gameId === 'fortunegems' || gameId === 'fortunegems2' || gameId === 'fortunegems3') && (
-            <div className="grid grid-cols-4 gap-2">
-              <div className="col-span-3 grid grid-cols-3 gap-1.5 bg-black/50 p-2 rounded-2xl border border-amber-500/20">
+            <div className="relative z-10 grid grid-cols-4 gap-2">
+              <div className="col-span-3 grid grid-cols-3 gap-1.5 bg-black/65 p-2 rounded-2xl border-2 border-amber-500/35 shadow-inner">
                 {gemGrid.map((sym, i) => (
                   <div
                     key={i}
-                    className={`h-14 rounded-xl bg-white/5 border border-white/10 grid place-items-center text-2xl ${
-                      spinning ? 'animate-pulse scale-95' : ''
+                    className={`h-16 rounded-xl bg-gradient-to-b from-white/10 to-black/60 border border-amber-400/25 grid place-items-center transition-transform ${
+                      spinning ? 'animate-pulse scale-95 opacity-70' : ''
                     }`}
                   >
-                    {sym}
+                    <SlotSymbolArt symbol={sym} size="md" />
                   </div>
                 ))}
               </div>
-              <div className="rounded-2xl bg-gradient-to-b from-amber-500/25 to-orange-700/20 border border-amber-400/50 flex flex-col items-center justify-center p-2">
-                <span className="text-[9px] font-black text-amber-300 uppercase">Mult</span>
-                <span className={`font-display font-black text-xl text-amber-300 mt-1 ${spinning ? 'animate-bounce' : ''}`}>
-                  {fourthReel}
-                </span>
+              <div className="rounded-2xl bg-gradient-to-b from-amber-500/30 via-orange-600/20 to-amber-900/40 border-2 border-amber-400/60 flex flex-col items-center justify-center p-2 shadow-inner">
+                <span className="text-[9px] font-black text-amber-200 uppercase tracking-widest">4th Reel</span>
+                <div className={`mt-2 w-14 h-14 rounded-full bg-gradient-to-br from-amber-300 to-orange-600 border-2 border-amber-100 grid place-items-center shadow-lg ${
+                  spinning ? 'animate-spin' : ''
+                }`}>
+                  <span className="font-display font-black text-sm text-zinc-950">{fourthReel}</span>
+                </div>
               </div>
             </div>
           )}
 
+          {/* Money Coming Banknote Reels */}
           {gameId === 'moneycoming' && (
-            <div className="grid grid-cols-4 gap-2">
-              <div className="col-span-3 grid grid-cols-3 gap-2 bg-gradient-to-b from-emerald-950 to-black p-3 rounded-2xl border border-emerald-500/35">
+            <div className="relative z-10 grid grid-cols-4 gap-2">
+              <div className="col-span-3 grid grid-cols-3 gap-2 bg-gradient-to-b from-emerald-950 via-green-950 to-black p-3 rounded-2xl border-2 border-amber-400/45 shadow-inner">
                 {moneyReels.map((d, i) => (
                   <div
                     key={i}
-                    className={`h-24 rounded-xl bg-emerald-500/15 border border-emerald-400/40 grid place-items-center font-display font-black text-3xl text-emerald-300 ${
-                      spinning ? 'animate-pulse' : ''
+                    className={`h-24 rounded-xl bg-gradient-to-b from-emerald-400/20 to-emerald-900/40 border-2 border-emerald-400/50 flex flex-col items-center justify-center shadow ${
+                      spinning ? 'animate-pulse opacity-70' : ''
                     }`}
                   >
-                    {d}
+                    <span className="text-[9px] font-bold text-emerald-300/70">₹ NOTE</span>
+                    <span className="font-display font-black text-3xl text-amber-300 tabular-nums drop-shadow">
+                      {d}
+                    </span>
                   </div>
                 ))}
               </div>
-              <div className="rounded-2xl bg-gradient-to-b from-rose-600/30 to-amber-600/20 border border-amber-400/50 flex flex-col items-center justify-center p-2">
-                <span className="text-[9px] font-black text-amber-200 uppercase">Special</span>
-                <span className="font-display font-black text-lg text-amber-300 mt-1">{fourthReel}</span>
+              <div className="rounded-2xl bg-gradient-to-b from-rose-600/35 to-amber-600/25 border-2 border-amber-400/60 flex flex-col items-center justify-center p-2">
+                <span className="text-[9px] font-black text-amber-200 uppercase">Wheel</span>
+                <div className={`mt-2 w-14 h-14 rounded-full bg-gradient-to-br from-rose-500 to-amber-500 border-2 border-amber-200 grid place-items-center shadow-lg ${
+                  spinning ? 'animate-spin' : ''
+                }`}>
+                  <span className="font-display font-black text-xs text-white">{fourthReel}</span>
+                </div>
               </div>
             </div>
           )}
 
+          {/* Super Ace 5x4 Golden Card Table */}
           {gameId === 'superace' && (
-            <div className="space-y-2">
+            <div className="relative z-10 space-y-2">
               <div className="flex items-center justify-center gap-2">
                 {['1x', '2x', '3x', '5x'].map((c) => (
                   <span
                     key={c}
-                    className={`px-3 py-0.5 rounded-full text-[11px] font-black border ${
+                    className={`px-3.5 py-0.5 rounded-full text-xs font-black border ${
                       fourthReel === c
-                        ? 'bg-amber-400 text-zinc-950 border-amber-200'
+                        ? 'bg-gradient-to-r from-amber-300 to-orange-500 text-zinc-950 border-amber-100 shadow'
                         : 'bg-white/5 text-white/50 border-white/10'
                     }`}
                   >
@@ -351,31 +372,27 @@ export default function SlotGamesView({ gameId, onBack }: Props) {
                   </span>
                 ))}
               </div>
-              <div className="grid grid-cols-5 gap-1.5 bg-black/50 p-2 rounded-2xl border border-lime-500/25">
+              <div className="grid grid-cols-5 gap-1.5 bg-black/60 p-2 rounded-2xl border-2 border-lime-400/35">
                 {cardGrid.map((c, i) => (
-                  <div
-                    key={i}
-                    className={`h-11 rounded-lg bg-white/95 text-zinc-950 font-black text-base grid place-items-center shadow ${
-                      spinning ? 'opacity-60' : ''
-                    }`}
-                  >
-                    {c}
+                  <div key={i} className={`h-12 ${spinning ? 'opacity-65 scale-95' : ''} transition-transform`}>
+                    <SlotSymbolArt symbol={c} size="sm" />
                   </div>
                 ))}
               </div>
             </div>
           )}
 
+          {/* Fortune Garuda 500 */}
           {gameId === 'fortunegaruda' && (
-            <div className="grid grid-cols-5 gap-1.5 bg-black/50 p-2 rounded-2xl border border-amber-400/35">
+            <div className="relative z-10 grid grid-cols-5 gap-1.5 bg-black/65 p-2 rounded-2xl border-2 border-amber-400/45 shadow-inner">
               {garudaGrid.map((s, i) => (
                 <div
                   key={i}
-                  className={`h-14 rounded-xl bg-amber-500/10 border border-amber-400/25 grid place-items-center text-2xl ${
-                    spinning ? 'animate-pulse' : ''
+                  className={`h-14 rounded-xl bg-gradient-to-b from-amber-500/15 to-black/70 border border-amber-400/30 grid place-items-center ${
+                    spinning ? 'animate-pulse opacity-70' : ''
                   }`}
                 >
-                  {s}
+                  <SlotSymbolArt symbol={s} size="sm" />
                 </div>
               ))}
             </div>
@@ -383,7 +400,7 @@ export default function SlotGamesView({ gameId, onBack }: Props) {
         </div>
 
         {/* Bet & Spin Controls */}
-        <div className="rounded-2xl bg-black/45 border border-amber-400/20 p-3 space-y-3">
+        <div className="rounded-2xl bg-black/45 border border-amber-400/25 p-3 space-y-3">
           {gameId.startsWith('fortunegems') && (
             <button
               type="button"
